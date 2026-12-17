@@ -5,6 +5,27 @@ import { mulberry32, nextSeed } from './rng'
 import { simulate } from './matchSimulator'
 
 export const LADDER_SIZE = 100
+export const ARENA_COOLDOWN_MS = 30 * 60 * 1000
+
+export function getArenaCooldownMs(g: SaveGame, entryId: number, nowMs: number): number {
+  const expiresAt = g.arena.cooldowns[String(entryId)] ?? 0
+  if (!expiresAt) return 0
+  const effectiveNow = Math.max(nowMs, g.clockFloorMs)
+  return Math.max(0, expiresAt - effectiveNow)
+}
+
+export function pruneArenaCooldowns(
+  cooldowns: Record<string, number>,
+  effectiveNow: number,
+): Record<string, number> {
+  const entries = Object.entries(cooldowns)
+  if (entries.every(([, expiresAt]) => expiresAt > effectiveNow)) return cooldowns
+  const next: Record<string, number> = {}
+  for (const [id, expiresAt] of entries) {
+    if (expiresAt > effectiveNow) next[id] = expiresAt
+  }
+  return next
+}
 
 export function createLadder(playerRank = LADDER_SIZE): number[] {
   const list = Array.from({ length: LADDER_SIZE - 1 }, (_, i) => i + 1)
@@ -119,24 +140,47 @@ export function eligibleRanks(rank: number): number[] {
   return Array.from({ length: rank - start }, (_, i) => start + i)
 }
 
-export function rivals({ rank, rivalSeed }: Pick<SaveGame['arena'], 'rank' | 'rivalSeed'>): number[] {
+function pickRanks(pool: readonly number[], count: number, rng: () => number): number[] {
+  if (pool.length <= count) return [...pool]
+  const available = [...pool]
+  return Array.from(
+    { length: count },
+    () => available.splice(Math.floor(rng() * available.length), 1)[0]!,
+  )
+}
+
+export function rivals(
+  {
+    rank,
+    rivalSeed,
+    ladder,
+    cooldowns,
+  }: Pick<SaveGame['arena'], 'rank' | 'rivalSeed' | 'ladder' | 'cooldowns'>,
+  nowMs = 0,
+): number[] {
   if (rank === 1) return [2, 3, 4, 5]
   const pool = eligibleRanks(rank)
   if (pool.length <= 4) return [...pool].sort((a, b) => b - a)
   const rng = mulberry32(rivalSeed)
-  const available = [...pool]
-  return Array.from(
-    { length: 4 },
-    () => available.splice(Math.floor(rng() * available.length), 1)[0]!,
-  ).sort((a, b) => b - a)
+  const ready: number[] = []
+  const cooling: number[] = []
+  for (const r of pool) {
+    const entryId = ladder[r - 1]
+    const expiresAt = entryId ? (cooldowns[String(entryId)] ?? 0) : 0
+    if (expiresAt > nowMs) cooling.push(r)
+    else ready.push(r)
+  }
+  if (ready.length >= 4) return pickRanks(ready, 4, rng).sort((a, b) => b - a)
+  return [...ready, ...pickRanks(cooling, 4 - ready.length, rng)].sort((a, b) => b - a)
 }
 
-export function shuffleRivals(g: SaveGame): SaveGame {
-  const currentKey = rivals(g.arena).join(',')
+export function shuffleRivals(g: SaveGame, nowMs = g.clockFloorMs): SaveGame {
+  const effectiveNow = Math.max(nowMs, g.clockFloorMs)
+  const currentKey = rivals(g.arena, effectiveNow).join(',')
   let seed = nextSeed(g.arena.rivalSeed)
   if (eligibleRanks(g.arena.rank).length > 4) {
     for (let i = 0; i < 16; i++) {
-      if (rivals({ rank: g.arena.rank, rivalSeed: seed }).join(',') !== currentKey) break
+      if (rivals({ ...g.arena, rivalSeed: seed }, effectiveNow).join(',') !== currentKey) break
       seed = nextSeed(seed)
     }
   }
@@ -198,10 +242,15 @@ export interface ArenaReport extends Report {
   penalties: ReturnType<typeof shootout> | null
 }
 
-export function challenge(g: SaveGame, targetRank: number): ArenaReport | null {
-  if (!g.arena.triesLeft || !rivals(g.arena).includes(targetRank)) return null
+export function challenge(
+  g: SaveGame,
+  targetRank: number,
+  nowMs = g.clockFloorMs,
+): ArenaReport | null {
+  const effectiveNow = Math.max(nowMs, g.clockFloorMs)
+  if (!g.arena.triesLeft || !rivals(g.arena, effectiveNow).includes(targetRank)) return null
   const targetId = g.arena.ladder[targetRank - 1]
-  if (!targetId) return null
+  if (!targetId || getArenaCooldownMs(g, targetId, effectiveNow) > 0) return null
   const us = team(g, 0),
     them = arenaPlayerTeam(targetId)
   const events = simulate(us, them, g.seed, true)
@@ -238,12 +287,15 @@ export function arenaReward(g: SaveGame, r: ArenaReport) {
   }
 }
 
-export function settleArena(g: SaveGame, r: ArenaReport): SaveGame {
+export function settleArena(g: SaveGame, r: ArenaReport, nowMs = g.clockFloorMs): SaveGame {
+  const effectiveNow = Math.max(nowMs, g.clockFloorMs)
+  const legalRanks = g.arena.rank === 1 ? [2, 3, 4, 5] : eligibleRanks(g.arena.rank)
   if (
     g.seed !== r.seed ||
     !g.arena.triesLeft ||
-    !rivals(g.arena).includes(r.targetRank) ||
-    g.arena.ladder[r.targetRank - 1] !== r.targetId
+    !legalRanks.includes(r.targetRank) ||
+    g.arena.ladder[r.targetRank - 1] !== r.targetId ||
+    getArenaCooldownMs(g, r.targetId, effectiveNow) > 0
   )
     return g
   const { swapped, rank, coins, gems } = arenaReward(g, r)
@@ -255,9 +307,14 @@ export function settleArena(g: SaveGame, r: ArenaReport): SaveGame {
     ladder[prevIdx] = ladder[nextIdx]!
     ladder[nextIdx] = 0
   }
+  const cooldowns = {
+    ...pruneArenaCooldowns(g.arena.cooldowns, effectiveNow),
+    [String(r.targetId)]: effectiveNow + ARENA_COOLDOWN_MS,
+  }
   return {
     ...g,
     seed: nextSeed(g.seed),
+    clockFloorMs: effectiveNow,
     coins: g.coins + coins,
     gems: g.gems + gems,
     arena: {
@@ -267,6 +324,7 @@ export function settleArena(g: SaveGame, r: ArenaReport): SaveGame {
       triesLeft: g.arena.triesLeft - 1,
       rivalSeed: nextSeed(g.arena.rivalSeed),
       ladder,
+      cooldowns,
     },
   }
 }

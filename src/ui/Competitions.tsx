@@ -1,14 +1,20 @@
-import {Fragment,useState} from 'react'
+import {Fragment,useEffect,useState} from 'react'
 import {Crown,Info,ListOrdered,RefreshCw,ChevronRight,Play,Trophy} from 'lucide-react'
 import {leagueNames,leagueShorts} from '../data'
 import {byeOf,fixtures,leagueOf,maxRounds,roundsOf,table} from '../engine/leagueScheduler'
 import {counter,team} from '../engine/rating'
-import {allowance,allowances,arenaEntryAt,arenaJoinedLabel,buyTries,eligibleRanks,leaderboardEntries,rivals,shuffleRivals} from '../engine/arena'
+import {allowance,allowances,arenaEntryAt,arenaJoinedLabel,buyTries,eligibleRanks,getArenaCooldownMs,leaderboardEntries,rivals,shuffleRivals} from '../engine/arena'
+import {nowMs} from '../state/clock'
 import {commit} from '../state/gameStore'
 import type {Report,SaveGame} from '../types'
 import {Crest} from './Art'
 import {Modal,Pager} from './Management'
 import {Lines} from './Lineup'
+
+function formatCooldown(ms:number){
+ const seconds=Math.ceil(ms/1000)
+ return [Math.floor(seconds/60),seconds%60].map(x=>String(x).padStart(2,'0')).join(':')
+}
 
 function Preparation({g,start}:{g:SaveGame;start:()=>void}){
  const [details,open]=useState(false)
@@ -19,11 +25,15 @@ function Preparation({g,start}:{g:SaveGame;start:()=>void}){
  return <section className="prep panel">
  <strong className="round">{leagueNames[l]} · {done?'赛季收官':'第 '+g.round+' 轮'}</strong>
  {opponent&&f?<><button className="duel" aria-label="对手四线对比" onClick={()=>open(true)}>
- {[team(g,f.home),team(g,f.away)].map((t,i)=><div key={i}><Crest club={t}/><span><strong>{t.name}</strong><small>OVR {t.ovr} {t.id!==0&&<ChevronRight/>}</small></span></div>)}
+ {[team(g,f.home),team(g,f.away)].map((t,i)=><div key={i} className="duelTeam"><Crest club={t}/><span><strong>{t.name}</strong><small>OVR {t.ovr}{t.id!==0&&<ChevronRight/>}</small></span></div>)}
  <b>VS</b></button>
- <p>{!f.home?'主场 +3%':'客场'} · {opponent.style} · <b className={c<1?'red':'green'}>{c===1?'战术相同':c>1?'我方克制 +12%':'被克制 −6%'}</b></p>
- {details&&<Modal close={()=>open(false)}><h2>四线战力对比</h2><p>{me.name} 对阵 {opponent.name}</p><Lines me={me} opponent={opponent}/><p>{me.style} · {opponent.style} {team(g,f.home).stadium}</p></Modal>}</>:<p>{done?'本赛季最终排名 #'+g.award?.rank:'轮空休整 · 推进可获社区免费次数'}</p>}
- <button className="primary" onClick={start}>{done?'赛季颁奖总结':!f?'轮空推进 0⚡':g.stamina<10?'精力不足 · 恢复精力':'开始比赛 -10⚡'}</button>
+ <div className="prepIntel">
+ <span className="intelChip">{!f.home?'主场 +3%':'客场'}</span>
+ <span className="intelChip">{opponent.style}</span>
+ <span className={'intelChip '+(c<1?'red':c>1?'green':'')}>{c===1?'战术相同':c>1?'我方克制 +12%':'被克制 −6%'}</span>
+ </div>
+ {details&&<Modal close={()=>open(false)}><h2>四线战力对比</h2><p>{me.name} 对阵 {opponent.name}</p><Lines me={me} opponent={opponent}/><p>{me.style} · {opponent.style} {team(g,f.home).stadium}</p></Modal>}</>:<p className="prepEmpty">{done?'本赛季最终排名 #'+g.award?.rank:'轮空休整 · 推进可获社区免费次数'}</p>}
+ <button className="primary kickoffBtn" onClick={start}>{done?'赛季颁奖总结':!f?'轮空推进 0⚡':g.stamina<10?'精力不足 · 恢复精力':'开始比赛 -10⚡'}</button>
  </section>
 }
 export function League({g,start,replay}:{g:SaveGame;start:()=>void;replay:(r:Report)=>void}){
@@ -34,7 +44,7 @@ export function League({g,start,replay}:{g:SaveGame;start:()=>void;replay:(r:Rep
  <Preparation g={g} start={start}/>
  <section className="panel competition">
  <div className="switch">{['积分榜','本轮赛程','近期战报'].map((t,i)=><button key={i} className={tab===i?'selected':''} onClick={()=>select(i)}>{t}</button>)}</div>
- {tab===0?<div className="table" style={{gridTemplateRows:'auto repeat('+ids.length+',1fr)'}}>
+ {tab===0?<div className="compScroll"><div className="table">
  <div className="tr head"><span>#</span><span>{leagueNames[l]}</span>{['赛','胜','平','负','净','积分'].map(t=><span key={t}>{t}</span>)}</div>
  {table(g,l).map(({id,wins,draws,losses,diff,pts},i)=>{
  const t=team(g,id)
@@ -42,23 +52,21 @@ export function League({g,start,replay}:{g:SaveGame;start:()=>void;replay:(r:Rep
  <b className={i<2&&l<4?'green':i>=ids.length-2&&l>0?'red':!i&&l===4?'gold':''}>{i+1}</b>
  <span className="team"><Crest club={t}/><strong>{t.name}</strong></span>
  <span>{wins+draws+losses}</span><span>{wins}</span><span>{draws}</span><span>{losses}</span><span>{diff}</span><b>{pts}</b>
- </div>})}</div>:tab===1?<div className="fixtures">
+ </div>})}</div></div>:tab===1?<div className="compPane"><div className="compScroll"><div className="fixtures">
  {fixtures(ids,r).map(f=>{
  const result=g.results.find(x=>x.league===l&&x.round===r&&x.home===f.home)
  return <div key={f.home} className="fixture"><span>{team(g,f.home).name}</span><b>{result?.goals.join(' : ')??'VS'}</b><span>{team(g,f.away).name}</span></div>})}
  {bye!==null&&<p>{team(g,bye).name} · 轮空</p>}
- <Pager page={r-1} count={max} to={i=>choose(i+1)} label="轮次"/>
- </div>:<div className="reports">
+ </div></div><Pager page={r-1} count={max} to={i=>choose(i+1)} label="轮次"/></div>:<div className="compPane"><div className="compScroll"><div className="reports">
  {!g.reports.length&&<p>联赛完赛后可在这里重播</p>}
  {g.reports.slice(page*6,page*6+6).map(rep=><button key={rep.season+'-'+rep.round} onClick={()=>replay(rep)}>
  <small>S{rep.season} · R{rep.round}</small><span>{rep.home?'客':'主'} · {team(g,rep.home||rep.away).name}</span><b>{rep.events.at(-1)!.stats.goals.join(' : ')}</b><Play/></button>)}
- <Pager page={page} count={Math.ceil(g.reports.length/6)} to={to}/>
- </div>}
+ </div></div><Pager page={page} count={Math.ceil(g.reports.length/6)} to={to}/></div>}
  </section>
  </div>
 }
 
-function LadderModal({g,close}:{g:SaveGame;close:()=>void}){
+function LadderModal({g,now,close}:{g:SaveGame;now:number;close:()=>void}){
  const entries=leaderboardEntries(g)
  const myPage=Math.floor((g.arena.rank-1)/10)
  const [page,setPage]=useState(0)
@@ -72,15 +80,17 @@ function LadderModal({g,close}:{g:SaveGame;close:()=>void}){
  </div>
  <div className="ladderTable">
  <div className="ladderRow head"><span>#</span><span/><span>俱乐部 · 入榜顺序</span><span>OVR</span></div>
- {slice.map(entry=><div className={'ladderRow'+(entry.isPlayer?' mine':'')} key={entry.id} data-rank={entry.rank}>
+ {slice.map(entry=>{
+ const cooling=!entry.isPlayer&&getArenaCooldownMs(g,entry.id,now)>0
+ return <div className={'ladderRow'+(entry.isPlayer?' mine':'')+(cooling?' cooling':'')} key={entry.id} data-rank={entry.rank} data-entry-id={entry.id}>
  <b className={entry.rank<=3?'gold':entry.isPlayer?'green':''}>#{entry.rank}</b>
  <Crest club={entry}/>
  <div className="ladderClub">
- <div className="ladderName"><strong>{entry.name}</strong>{entry.isPlayer&&<span className="meTag">我</span>}</div>
+ <div className="ladderName"><strong>{entry.name}</strong>{entry.isPlayer&&<span className="meTag">我</span>}{cooling&&<span className="coolTag">冷却中</span>}</div>
  <small>{arenaJoinedLabel(entry.joinedOrder,entry.isPlayer)}</small>
  </div>
  <b className="ladderOvr">{entry.ovr}</b>
- </div>)}
+ </div>})}
  </div>
  <Pager page={page} count={10} to={setPage}/>
  </Modal>
@@ -88,7 +98,15 @@ function LadderModal({g,close}:{g:SaveGame;close:()=>void}){
 
 export function Arena({g,start}:{g:SaveGame;start:(rank:number)=>void}){
  const [rules,open]=useState(false),[ladderOpen,setLadderOpen]=useState(false)
- const a=g.arena,daily=allowance(a.rank),eligible=eligibleRanks(a.rank),list=rivals(a)
+ const [now,setNow]=useState(nowMs)
+ const effectiveNow=Math.max(now,g.clockFloorMs)
+ const hasCooldown=Object.values(g.arena.cooldowns).some(expiresAt=>expiresAt>effectiveNow)
+ useEffect(()=>{
+  if(!hasCooldown)return
+  const timer=window.setInterval(()=>setNow(nowMs()),1000)
+  return ()=>window.clearInterval(timer)
+ },[hasCooldown])
+ const a=g.arena,daily=allowance(a.rank),eligible=eligibleRanks(a.rank),list=rivals(a,effectiveNow)
  const canShuffle=eligible.length>4
  const rangeText=a.rank===1?'已登顶 #1 · 可向 #2~#5 切磋卫冕（不降名次）':eligible.length===1?'可挑战前 1 名 · #1':`可挑战前 ${eligible.length} 名 · #${eligible[0]} ~ #${eligible.at(-1)}`
  return <div className="arena">
@@ -99,10 +117,12 @@ export function Arena({g,start}:{g:SaveGame;start:(rank:number)=>void}){
  <button className="ghost" disabled={a.buysToday>=3||g.gems<20} onClick={()=>commit(buyTries)}>+3 次 · 20 钻 ({a.buysToday}/3)</button></div>
  <div className="rivals">{list.map(rank=>{
  const entry=arenaEntryAt(g,rank)
- return <article className="panel" key={rank} data-rank={rank}><b>#{entry.rank}</b><Crest club={entry}/><div className="rivalInfo"><div className="rivalHead"><strong>{entry.name}</strong><span className="joinTag">{arenaJoinedLabel(entry.joinedOrder,entry.isPlayer)}</span></div><p>OVR {entry.ovr} · {entry.style}</p></div>
- <button className="primary" disabled={!a.triesLeft} onClick={()=>start(rank)}>{a.rank===1?'切磋':'挑战'}</button></article>})}</div>
- <button className="secondary" disabled={!canShuffle} onClick={()=>commit(shuffleRivals)}><RefreshCw/> {canShuffle?'刷新对手（免费）':a.rank===1?'卫冕切磋 · #2~#5':'已展示全部可挑战对手'}</button>
- {ladderOpen&&<LadderModal g={g} close={()=>setLadderOpen(false)}/>}
- {rules&&<Modal close={()=>open(false)}><h2>排名赛奖励</h2><p>独立 100 席排位 · 仅可挑战自己前 10 名 · 击败后与对手真实互换名次。</p><p>中立场 · 平局点球决胜 · 不消耗精力。胜得 600～3,000 币和 5 钻，负得 300 币。</p><h3>历史首次突破 · 纯逐名次累计 408 钻</h3><p>每名奖励（金币 / 钻石）<br/>99～51 150 / 2 · 50～11 400 / 4 · 10～1 1,500 / 15</p><h3>每日 12:00 津贴</h3>{allowances.map(([rank,coins,gems],i)=>{const max=i?allowances[i-1]![0]-1:100;return <div className="spread" key={rank}><span>#{max===rank?rank:max+'～'+rank}</span><b>{coins} 币 + {gems} 钻</b></div>})}</Modal>}
+ const cooldownMs=getArenaCooldownMs(g,entry.id,effectiveNow)
+ const cooling=cooldownMs>0
+ return <article className={'panel'+(cooling?' cooling':'')} key={rank} data-rank={rank} data-entry-id={entry.id}><b>#{entry.rank}</b><Crest club={entry}/><div className="rivalInfo"><div className="rivalHead"><strong>{entry.name}</strong><span className="joinTag">{arenaJoinedLabel(entry.joinedOrder,entry.isPlayer)}</span></div><p>OVR {entry.ovr} · {entry.style}{cooling&&<span className="coolHint"> · 冷却中</span>}</p></div>
+ <button className={cooling?'secondary cooldownBtn':'primary'} disabled={!a.triesLeft||cooling} onClick={()=>start(rank)}>{cooling?'冷却 '+formatCooldown(cooldownMs):a.rank===1?'切磋':'挑战'}</button></article>})}</div>
+ <button className="secondary" disabled={!canShuffle} onClick={()=>commit(c=>shuffleRivals(c,nowMs()))}><RefreshCw/> {canShuffle?'刷新对手（免费）':a.rank===1?'卫冕切磋 · #2~#5':'已展示全部可挑战对手'}</button>
+ {ladderOpen&&<LadderModal g={g} now={effectiveNow} close={()=>setLadderOpen(false)}/>}
+ {rules&&<Modal close={()=>open(false)}><h2>排名赛奖励</h2><p>独立 100 席排位 · 仅可挑战自己前 10 名 · 击败后与对手真实互换名次。</p><p>同一对手挑战后需冷却 30 分钟，冷却期间可挑战前 10 名内其他对手。</p><p>中立场 · 平局点球决胜 · 不消耗精力。胜得 600～3,000 币和 5 钻，负得 300 币。</p><h3>历史首次突破 · 纯逐名次累计 408 钻</h3><p>每名奖励（金币 / 钻石）<br/>99～51 150 / 2 · 50～11 400 / 4 · 10～1 1,500 / 15</p><h3>每日 12:00 津贴</h3>{allowances.map(([rank,coins,gems],i)=>{const max=i?allowances[i-1]![0]-1:100;return <div className="spread" key={rank}><span>#{max===rank?rank:max+'～'+rank}</span><b>{coins} 币 + {gems} 钻</b></div>})}</Modal>}
  </div>
 }

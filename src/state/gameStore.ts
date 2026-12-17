@@ -72,6 +72,11 @@ export function syncClock(){
  if(status!=='ready'||!game) return
  const next=anchored(game)
  // Avoid writing the entire history on every idle tick.
- if(next.lastNoonKey!==game.lastNoonKey|| Object.values(game.scout.tasks).some(t=>t && t.completesAtMs>game.clockFloorMs))return commit(next)
+ if(
+  next.lastNoonKey!==game.lastNoonKey||
+  next.arena.cooldowns!==game.arena.cooldowns||
+  Object.values(game.scout.tasks).some(t=>t && t.completesAtMs>game.clockFloorMs)||
+  Object.values(game.arena.cooldowns).some(t=>t>game.clockFloorMs)
+ )return commit(next)
  if(next!==game) useGame.setState({game:next})
 }

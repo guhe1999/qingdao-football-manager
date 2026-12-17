@@ -312,7 +312,7 @@ export const schemaV3=z.object({
  award:schemaV2.shape.award.unwrap().extend({gems:int}).nullable(),
  gems:int,stamina:int.max(150),staminaBuysToday:int,
  lastNoonKey:z.union([z.literal(''),z.iso.date()]),clockFloorMs:int,
- arena:z.object({rank,bestRank:rank,triesLeft:int.max(14),buysToday:int.max(3),rivalSeed:int.max(4294967295),ladder:z.array(int.max(99)).length(100).optional()}).transform(a=>({...a,ladder:a.ladder??createLadder(a.rank)})),
+ arena:z.object({rank,bestRank:rank,triesLeft:int.max(14),buysToday:int.max(3),rivalSeed:int.max(4294967295),ladder:z.array(int.max(99)).length(100).optional(),cooldowns:z.record(z.string().regex(/^[1-9]\d?$/),int).optional()}).transform(a=>({...a,ladder:a.ladder??createLadder(a.rank),cooldowns:a.cooldowns??{}})),
  scout:z.object({tasks:z.object({community:task,elite:task,legend:task}),quotaLeft:counts,buysToday:counts}),
  dailyNotice:z.object({coins:int,gems:int}).nullable()
 }).refine(validSchedule).refine(g=>{

@@ -4,7 +4,7 @@ import {newGame,preview,settle,settleBye,advance,maxRounds,isPlayerBye} from '..
 import {simulate,duration} from '../src/engine/matchSimulator'
 import * as replay from '../src/engine/goalReplay'
 import {team} from '../src/engine/rating'
-import {arenaEntryAt,arenaJoinedLabel,arenaOpponent,arenaPlayerTeam,arenaReward,challenge,createLadder,eligibleRanks,isValidLadder,leaderboardEntries,settleArena,shuffleRivals,allowance,buyTries,rivals,firstBreak,shootout} from '../src/engine/arena'
+import {ARENA_COOLDOWN_MS,arenaEntryAt,arenaJoinedLabel,arenaOpponent,arenaPlayerTeam,arenaReward,challenge,createLadder,eligibleRanks,getArenaCooldownMs,isValidLadder,leaderboardEntries,pruneArenaCooldowns,settleArena,shuffleRivals,allowance,buyTries,rivals,firstBreak,shootout} from '../src/engine/arena'
 import {accelerateScout,claimScout,dispatchScout,speedPrice,sign,buyQuota,remaining} from '../src/engine/scoutEngine'
 import {syncDailyReset,buyStamina} from '../src/engine/dailyEngine'
 import {getLocalNoonKey} from '../src/state/clock'
@@ -196,6 +196,103 @@ describe('百强榜',()=>{
  expect([100,76,75,51,50,26,25,11,10,4,3,2,1].map(i=>allowance(i).gems)).toEqual([25,25,35,35,50,50,70,70,90,90,110,130,150])
  expect(allowance(1).coins).toBe(12000)
  })
+ it('单对手 30 分钟冷却：胜负均按 entryId 写入、换位后依然拦截、到期解除并防时钟回拨',()=>{
+  expect(ARENA_COOLDOWN_MS).toBe(30*60*1000)
+  const t0=new Date(2027,2,10,11,50).getTime()
+  // 1) 战胜 #95 换位：对手 entryId=95 掉到 #100，仍按 entryId=95 写入 30 分钟冷却
+  let ready=g
+  while(!rivals(ready.arena,t0).includes(95))ready=shuffleRivals(ready,t0)
+  const strongRoster=ready.roster.map(p=>({...p,base:140,level:30,stars:5}))
+  let wonState:SaveGame|null=null
+  for(let seed=0;seed<50;seed++){
+   const candidate={...ready,seed,roster:strongRoster}
+   const rep=challenge(candidate,95,t0)!
+   if(arenaReward(candidate,rep).won){
+    // 仅挑战预览不写入冷却
+    expect(candidate.arena.cooldowns).toEqual({})
+    wonState=settleArena(candidate,rep,t0)
+    break
+   }
+  }
+  expect(wonState).not.toBeNull()
+  expect(wonState!.clockFloorMs).toBe(t0)
+  expect(wonState!.arena.rank).toBe(95)
+  expect(wonState!.arena.ladder[99]).toBe(95)
+  expect(wonState!.arena.cooldowns).toEqual({'95':t0+ARENA_COOLDOWN_MS})
+  expect(getArenaCooldownMs(wonState!,95,t0)).toBe(ARENA_COOLDOWN_MS)
+  // 防时钟回拨：nowMs < clockFloorMs 时不提前解锁
+  expect(getArenaCooldownMs(wonState!,95,t0-600000)).toBe(ARENA_COOLDOWN_MS)
+  expect(getArenaCooldownMs(wonState!,95,0)).toBe(ARENA_COOLDOWN_MS)
+  // 即使对手 entryId=95 处于玩家前方新名次（如 #94），依然被 challenge 与 settleArena 拦截；而其他对手不受影响
+  const swappedAheadLadder=[...wonState!.arena.ladder]
+  const idAt94=swappedAheadLadder[93]!
+  swappedAheadLadder[93]=95
+  swappedAheadLadder[99]=idAt94
+  const movedState:SaveGame={
+   ...wonState!,
+   arena:{...wonState!.arena,ladder:swappedAheadLadder,cooldowns:{'95':t0+ARENA_COOLDOWN_MS}},
+  }
+  expect(challenge(movedState,94,t0+1000)).toBeNull()
+  const forgedRep={...challenge({...movedState,arena:{...movedState.arena,cooldowns:{}}},94,t0+1000)!}
+  expect(settleArena(movedState,forgedRep,t0+1000)).toBe(movedState)
+  // 2) 战败也按 entryId 写入 30 分钟冷却，且冷却中不可再次发起或结算
+  let loseReady=g
+  while(!rivals(loseReady.arena,t0).includes(90))loseReady=shuffleRivals(loseReady,t0)
+  const weakRoster=loseReady.roster.map(p=>({...p,base:10,level:1,stars:1}))
+  let lostState:SaveGame|null=null
+  for(let seed=0;seed<50;seed++){
+   const candidate={...loseReady,seed,roster:weakRoster}
+   const rep=challenge(candidate,90,t0)!
+   if(!arenaReward(candidate,rep).won){
+    lostState=settleArena(candidate,rep,t0)
+    break
+   }
+  }
+  expect(lostState).not.toBeNull()
+  expect(lostState!.arena.rank).toBe(100)
+  expect(lostState!.arena.cooldowns).toEqual({'90':t0+ARENA_COOLDOWN_MS})
+  expect(getArenaCooldownMs(lostState!,90,t0+ARENA_COOLDOWN_MS-1)).toBe(1)
+  expect(challenge(lostState!,90,t0+ARENA_COOLDOWN_MS-1)).toBeNull()
+  // 3) 跨中午 12:00 同步不清空未到期冷却；到期后（+30 分钟）自动解除并清理
+  const anchored=syncDailyReset(lostState!,t0,getLocalNoonKey(t0))
+  const noon=new Date(2027,2,10,12,0).getTime()
+  const afterNoon=syncDailyReset(anchored,noon,getLocalNoonKey(noon))
+  expect(afterNoon.arena.triesLeft).toBe(5)
+  expect(afterNoon.arena.cooldowns).toEqual({'90':t0+ARENA_COOLDOWN_MS})
+  expect(getArenaCooldownMs(afterNoon,90,noon)).toBe(t0+ARENA_COOLDOWN_MS-noon)
+  // 回拨时钟早于 noon（clockFloorMs 已推进到 noon），仍按 effectiveNow=noon 锁定
+  expect(getArenaCooldownMs(afterNoon,90,t0)).toBe(t0+ARENA_COOLDOWN_MS-noon)
+  const expiredAt=t0+ARENA_COOLDOWN_MS
+  expect(getArenaCooldownMs(afterNoon,90,expiredAt)).toBe(0)
+  const cleaned=syncDailyReset(afterNoon,expiredAt,getLocalNoonKey(expiredAt))
+  expect(cleaned.arena.cooldowns).toEqual({})
+  expect(pruneArenaCooldowns({'90':expiredAt,'91':expiredAt+1},expiredAt)).toEqual({'91':expiredAt+1})
+  let canAgain=cleaned
+  while(!rivals(canAgain.arena,expiredAt).includes(90))canAgain=shuffleRivals(canAgain,expiredAt)
+  expect(challenge(canAgain,90,expiredAt)).not.toBeNull()
+ })
+ it('rivals 优先挑选未冷却对手，不足 4 人或全部冷却时自动补齐且永不越界',()=>{
+  const now=100000
+  // 6 人在冷却（#90..#95），剩余 4 人未冷却（#96..#99）：必须全部展示未冷却的 4 人
+  const sixCooling=Object.fromEntries([90,91,92,93,94,95].map(id=>[String(id),now+ARENA_COOLDOWN_MS]))
+  expect(rivals({...g.arena,cooldowns:sixCooling},now)).toEqual([99,98,97,96])
+  // 8 人在冷却（#90..#97），仅剩 #98 #99 未冷却：必须包含 98 与 99，再补齐 2 个冷却中对手，且均在 90..99 内
+  const eightCooling=Object.fromEntries([90,91,92,93,94,95,96,97].map(id=>[String(id),now+ARENA_COOLDOWN_MS]))
+  const mixed=rivals({...g.arena,cooldowns:eightCooling},now)
+  expect(mixed).toHaveLength(4)
+  expect(new Set(mixed).size).toBe(4)
+  expect(mixed).toContain(98)
+  expect(mixed).toContain(99)
+  expect(mixed.every(r=>r>=90&&r<=99)).toBe(true)
+  // 全部 10 人冷却：依然返回 4 名 90..99 对手，不空列表，且全部不可发起挑战
+  const allCooling=Object.fromEntries([90,91,92,93,94,95,96,97,98,99].map(id=>[String(id),now+ARENA_COOLDOWN_MS]))
+  const fullState:SaveGame={...g,clockFloorMs:now,arena:{...g.arena,cooldowns:allCooling}}
+  const fallback=rivals(fullState.arena,now)
+  expect(fallback).toHaveLength(4)
+  expect(new Set(fallback).size).toBe(4)
+  expect(fallback.every(r=>r>=90&&r<=99)).toBe(true)
+  for(const rank of fallback)expect(challenge(fullState,rank,now)).toBeNull()
+ })
 })
 describe('球探任务槽',()=>{
  it('独立并行、派出时预扣、新手零费、离线揭晓且不可重复',()=>{
@@ -266,14 +363,16 @@ describe('v2 → v3',()=>{
  expect(migrate(next)).toEqual(next)
  expect(advance(next).divisions[3]).toContain(0)
  })
- it('兼容缺少 ladder 的旧 V3 存档与 v1 → v2 → v3 完整迁移',()=>{
+ it('兼容缺少 ladder 与 cooldowns 的旧 V3 存档与 v1 → v2 → v3 完整迁移',()=>{
  const legacyV3=JSON.parse(JSON.stringify({...g,arena:{...g.arena,rank:95,bestRank:92}}))
  delete legacyV3.arena.ladder
+ delete legacyV3.arena.cooldowns
  const healed=migrate(legacyV3)
  expect(healed.arena.rank).toBe(95)
  expect(healed.arena.bestRank).toBe(92)
  expect(healed.arena.ladder).toEqual(createLadder(95))
  expect(healed.arena.ladder[94]).toBe(0)
+ expect(healed.arena.cooldowns).toEqual({})
  expect(isValidLadder(healed.arena.ladder,95)).toBe(true)
  const v1={
   version:1,seed:g.seed,season:1,round:1,club:g.club,
@@ -287,8 +386,9 @@ describe('v2 → v3',()=>{
  expect(fromV1.arena.rank).toBe(100)
  expect(fromV1.arena.ladder).toEqual(createLadder(100))
  expect(fromV1.arena.ladder[99]).toBe(0)
+ expect(fromV1.arena.cooldowns).toEqual({})
  })
- it('拒绝非法队伍、重复赛果、伪造任务、非法 ladder、排位和无效日期',()=>{
+ it('拒绝非法队伍、重复赛果、伪造任务、非法 ladder/cooldowns、排位和无效日期',()=>{
  const s=dispatchScout(settle(g,preview(g)),'elite',1,1000)
  const dupLadder=[...s.arena.ladder];dupLadder[0]=dupLadder[1]!
  const mismatchLadder=createLadder(95)
@@ -298,6 +398,16 @@ describe('v2 → v3',()=>{
  {arena:{...s.arena,ladder:dupLadder}},
  {arena:{...s.arena,ladder:mismatchLadder}},
  {arena:{...s.arena,ladder:null}},
+ {arena:{...s.arena,cooldowns:null}},
+ {arena:{...s.arena,cooldowns:[]}},
+ {arena:{...s.arena,cooldowns:{'0':1000}}},
+ {arena:{...s.arena,cooldowns:{'100':1000}}},
+ {arena:{...s.arena,cooldowns:{'01':1000}}},
+ {arena:{...s.arena,cooldowns:{abc:1000}}},
+ {arena:{...s.arena,cooldowns:{'99':-1}}},
+ {arena:{...s.arena,cooldowns:{'99':1.5}}},
+ {arena:{...s.arena,cooldowns:{'99':Number.NaN}}},
+ {arena:{...s.arena,cooldowns:{'99':Number.POSITIVE_INFINITY}}},
  {divisions:[...s.divisions.slice(0,4),s.divisions[3]]},
  {results:[...s.results,s.results[0]]},
  {scout:{...s.scout,tasks:{...s.scout.tasks,elite:{...s.scout.tasks.elite,durationMs:1}}}}

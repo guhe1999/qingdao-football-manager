@@ -48,7 +48,7 @@ try{
  const issues=[]
  for(const el of root.querySelectorAll('button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange')){
  const r=el.getBoundingClientRect()
- if(!r.width||!r.height||el.closest('.bench,.chips'))continue
+ if(!r.width||!r.height||el.closest('.bench,.chips,.compScroll'))continue
  if(r.top<-.5||r.bottom>h+.5||r.left<-.5||r.right>w+.5||el.scrollHeight>el.clientHeight+2||el.scrollWidth>el.clientWidth+2)issues.push([el.className,el.textContent.slice(0,15),r.top,r.bottom,el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth])
  if(el.tagName==='BUTTON'&&!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))issues.push(['covered',el.textContent])
  }
@@ -82,6 +82,28 @@ try{
  if(width<850)await button('创建俱乐部').tap()
  else await click('创建俱乐部')
  await loc('.table').waitFor()
+ // Verify default landing tab is 赛事 -> 联赛
+ assert.ok(await loc('nav button.current').innerText().then(t=>t.includes('赛事')))
+ assert.ok(await loc('.tabs button.active').innerText().then(t=>t.includes('联赛')))
+ // Verify enlarged prep hero card and internally-scrollable league standings
+ const prepBox=await loc('.prep').boundingBox()
+ const compBox=await loc('.competition').boundingBox()
+ if(width<850){
+  assert.ok(prepBox.height>compBox.height,'prep hero card should be taller than competition panel on mobile')
+  const scrollInfo=await loc('.compScroll').evaluate(el=>{
+   const before={scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,scrollTop:el.scrollTop}
+   el.scrollTop=el.scrollHeight
+   const afterTop=el.scrollTop
+   const docTop=document.documentElement.scrollTop
+   el.scrollTop=0
+   return {...before,afterTop,docTop}
+  })
+  assert.ok(scrollInfo.scrollHeight>scrollInfo.clientHeight,'league standings should scroll internally on mobile')
+  assert.ok(scrollInfo.afterTop>0,'league standings should scroll smoothly')
+  assert.equal(scrollInfo.docTop,0,'page must not scroll when standings scrolls')
+ }else{
+  assert.ok(prepBox.width>=340,'prep hero card should be enlarged on desktop')
+ }
  await shot('league')
  assert.equal(await loc('.tr:not(.head)').count(),9)
  await click('大师');await shot('master')
@@ -166,7 +188,9 @@ try{
  assert.equal(await loc('.ladderRow[data-rank="100"]').count(),1)
  await click('关闭')
  await click('奖励规则')
- assert.match(await loc('.modal').innerText(),/408 钻/)
+ const rulesText=await loc('.modal').innerText()
+ assert.match(rulesText,/408 钻/)
+ assert.match(rulesText,/同一对手挑战后需冷却 30 分钟/)
  await shot('rules');await click('关闭')
  let tries=0
  while(await loc('.rivals article[data-rank="99"]').count()===0 && tries++<10){
@@ -174,27 +198,37 @@ try{
  }
  assert.equal(await loc('.rivals article[data-rank="99"]').count(),1)
  const rival99Name=await loc('.rivals article[data-rank="99"] strong').innerText()
- let wonRank=100
+ let wonRank=100,swappedId=99
+ const triedIds=new Set()
  for(let attempt=0;attempt<5&&wonRank===100;attempt++){
-  while(await loc('.rivals article[data-rank="99"]').count()===0)await click('刷新对手（免费）')
-  await loc('.rivals article[data-rank="99"] button').click()
+  let card=loc('.rivals article[data-rank="99"]')
+  if(triedIds.has(99)||await card.count()===0){
+   card=loc('.rivals article:has(button:enabled)').first()
+  }
+  const targetRank=Number(await card.getAttribute('data-rank'))
+  const targetId=Number(await card.getAttribute('data-entry-id'))
+  const targetName=await card.locator('strong').innerText()
+  triedIds.add(targetId)
+  await card.locator('button').click()
   if(attempt===0)await shot('arena-live')
   await click('跳过')
   await loc('.modal').waitFor()
   const txt=await loc('.modal').innerText()
-  if(/挑战成功 · #99/.test(txt)){
-   wonRank=99
-   assert.match(txt,new RegExp('与 '+rival99Name+' 互换排名：#100 → #99'))
+  if(new RegExp('挑战成功 · #'+targetRank).test(txt)){
+   wonRank=targetRank
+   swappedId=targetId
+   assert.match(txt,new RegExp('与 '+targetName+' 互换排名：#100 → #'+targetRank))
    await shot('arena-reward')
   }
   await click('返回排名赛')
  }
- assert.equal(wonRank,99)
+ assert.ok(wonRank<100)
  await click('完整排名榜')
  await loc('.ladderModal').waitFor()
  await click('我的位置')
- assert.match(await loc('.ladderRow.mine[data-rank="99"]').innerText(),/市南新军FC/)
- assert.match(await loc('.ladderRow:not(.mine)[data-rank="100"]').innerText(),new RegExp(rival99Name))
+ assert.match(await loc(`.ladderRow.mine[data-rank="${wonRank}"]`).innerText(),/市南新军FC/)
+ assert.match(await loc(`.ladderRow[data-entry-id="${swappedId}"]`).innerText(),/冷却中/)
+ if(wonRank===99)assert.match(await loc('.ladderRow:not(.mine)[data-rank="100"]').innerText(),new RegExp(rival99Name))
  await shot('arena-ladder')
  await click('关闭')
  await click('球探引援');await shot('scout')
@@ -221,20 +255,70 @@ try{
  const saved=await exportSave()
  assert.equal(saved.version,3)
  assert.equal(saved.stamina,140)
- assert.equal(saved.arena.rank,99)
+ assert.equal(saved.arena.rank,wonRank)
  assert.equal(saved.arena.ladder.length,100)
- assert.equal(saved.arena.ladder[98],0)
- assert.equal(saved.arena.ladder[99],99)
+ assert.equal(saved.arena.ladder[wonRank-1],0)
+ assert.equal(saved.arena.ladder[99],swappedId)
+ assert.ok(saved.arena.cooldowns[String(swappedId)]>saved.clockFloorMs)
  assert.equal(saved.reports.length,1)
  assert.equal(saved.roster.length,19)
  const probe=await page.evaluate(()=>window.probe)
  assert.ok(probe.notes>20&&probe.tracks.join('').includes('010'))
  for(const name of ['flare','pulse','pop'])assert.ok(probe.animations.includes(name))
- await page.reload();await click('存档设置')
+ await page.reload()
+ await loc('.table').waitFor()
+ assert.ok(await loc('nav button.current').innerText().then(t=>t.includes('赛事')))
+ assert.ok(await loc('.tabs button.active').innerText().then(t=>t.includes('联赛')))
+ await click('存档设置')
  assert.equal(await loc('[role=switch][aria-checked=false]').count(),2)
  await click('重置游戏');await click('确认删除全部进度')
  await click('从备份恢复');await restore(saved)
+ await loc('.table').waitFor()
+ assert.ok(await loc('nav button.current').innerText().then(t=>t.includes('赛事')))
+ assert.ok(await loc('.tabs button.active').innerText().then(t=>t.includes('联赛')))
  await click('存档设置');assert.deepEqual({...await exportSave(),clockFloorMs:0},{...saved,clockFloorMs:0})
+ // Live arena cooldown card, disabled button, full-ladder badge & reload persistence check
+ const champSave={
+  ...saved,
+  arena:{
+   ...saved.arena,
+   rank:1,
+   bestRank:1,
+   triesLeft:5,
+   buysToday:0,
+   ladder:[0,...Array.from({length:99},(_,i)=>i+1)],
+   cooldowns:{},
+  },
+ }
+ await restore(champSave)
+ await click('排名赛')
+ const targetCard=loc('.rivals article[data-rank="2"]')
+ await targetCard.locator('button').click()
+ await click('跳过')
+ await loc('.modal').waitFor()
+ await click('返回排名赛')
+ const coolBtn=loc('.rivals article[data-rank="2"] button')
+ assert.ok(await coolBtn.isDisabled(),'cooled rival button must be disabled')
+ const firstLabel=await coolBtn.innerText()
+ assert.match(firstLabel,/^冷却 (29|30):\d{2}$/)
+ await shot('arena-cooldown')
+ await page.waitForTimeout(1200)
+ const secondLabel=await coolBtn.innerText()
+ assert.match(secondLabel,/^冷却 (29|30):\d{2}$/)
+ assert.notEqual(secondLabel,firstLabel,'cooldown countdown must tick live')
+ await click('完整排名榜')
+ await loc('.ladderModal').waitFor()
+ assert.match(await loc('.ladderRow[data-rank="2"]').innerText(),/冷却中/)
+ await shot('arena-cooldown-ladder')
+ await click('关闭')
+ await page.reload()
+ await loc('.table').waitFor()
+ assert.ok(await loc('nav button.current').innerText().then(t=>t.includes('赛事')))
+ await click('排名赛')
+ const afterReloadBtn=loc('.rivals article[data-rank="2"] button')
+ assert.ok(await afterReloadBtn.isDisabled(),'cooldown must persist after reload')
+ assert.match(await afterReloadBtn.innerText(),/^冷却 (29|30):\d{2}$/)
+ await click('存档设置')
  const old={...saved,version:2,divisions:saved.divisions.slice(0,3),milestones:saved.milestones.slice(0,3),results:saved.results.filter(r=>r.league<3)}
  for(const k of ['arena','scout','lastNoonKey','clockFloorMs','dailyNotice','gems','stamina','staminaBuysToday'])delete old[k]
  for(const event of old.reports[0].events)delete event.goal

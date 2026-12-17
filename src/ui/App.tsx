@@ -22,7 +22,7 @@ const tabs=['战术布阵','球员养成','联赛','排名赛','球探','转会'
 function amount(n:number){
  return n>=100000? (n/10000).toFixed(1)+'万':n.toLocaleString()
 }
-function Setup({ restore }: { restore: () => void }) {
+function Setup({ restore, onCreated }: { restore: () => void; onCreated: () => void }) {
   const [name, setName] = useState('市南新军FC'),
     [district, choose] = useState('市南')
   const [colors, setColors] = useState<[string, string]>([palette[0]!, palette[1]!])
@@ -33,13 +33,15 @@ function Setup({ restore }: { restore: () => void }) {
         className="panel"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!duplicate && name.trim() && colors[0] !== colors[1])
-            commit(
+          if (!duplicate && name.trim() && colors[0] !== colors[1]) {
+            onCreated()
+            void commit(
               newGame(
                 { name: name.trim(), district, colors },
                 crypto.getRandomValues(new Uint32Array(1))[0]!,
               ),
             )
+          }
         }}
       >
         <div className="setupTitle">
@@ -227,7 +229,7 @@ const go=(n:number)=>{show(n);choose(0)}
     return (
       <div className="setup">
         {settings ? (
-          <SettingsPanel g={null} close={() => open(false)} />
+          <SettingsPanel g={null} close={() => { open(false); go(2) }} />
         ) : (
           <div className="panel pad stack">
             本地存档损坏或版本不支持，已停止自动写入。
@@ -241,8 +243,8 @@ const go=(n:number)=>{show(n);choose(0)}
   if (!g)
     return (
       <>
-        <Setup restore={() => open(true)} />
-        {settings && <SettingsPanel g={null} close={() => open(false)} />}
+        <Setup restore={() => open(true)} onCreated={() => go(2)} />
+        {settings && <SettingsPanel g={null} close={() => { open(false); go(2) }} />}
       </>
     )
 
@@ -250,7 +252,7 @@ if(live){
  const {r,history,arena}=live
  return live.done?<Summary g={g} r={r} history={history} arena={arena} reward={live.reward} exit={n=>{play(null);go(n)}}/>:
  <Live g={g} r={r} history={history} finish={()=>{
- if(arena)void commit(current=>settleArena(current,arena))
+ if(arena)void commit(current=>settleArena(current,arena,nowMs()))
  else if(!history)void commit(current=>settle(current,r))
  play({...live,done:true})}}/>
 }
@@ -286,7 +288,7 @@ return <button key={name} className={section===i?'current':''} onClick={()=>go(i
 {page===0?<Lineup g={g} develop={i=>{choose(i);show(1)}}/>:
 page===1?<Academy g={g} initial={choice}/>:
 page===2?<League g={g} start={start} replay={r=>play({r,history:true,done:false})}/>:
-page===3?<Arena g={g} start={rank=>{const r=challenge(g,rank);if(r)play({r,arena:r,reward:arenaReward(g,r),history:false,done:false})}}/>:
+page===3?<Arena g={g} start={rank=>{const r=challenge(g,rank,nowMs());if(r)play({r,arena:r,reward:arenaReward(g,r),history:false,done:false})}}/>:
 page===4?<Scout g={g} go={go} now={now}/>:<Market g={g}/>}
 </main>
 {settings&&<SettingsPanel g={g} close={()=>{open(false);go(2)}}/>}

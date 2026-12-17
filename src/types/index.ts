@@ -132,7 +132,7 @@ export interface SaveGameV3 extends SaveGameBase {
   staminaBuysToday:number
   lastNoonKey:string
   clockFloorMs:number
-  arena:{rank:number; bestRank:number; triesLeft:number; buysToday:number; rivalSeed:number; ladder:number[]}
+  arena:{rank:number; bestRank:number; triesLeft:number; buysToday:number; rivalSeed:number; ladder:number[]; cooldowns:Record<string,number>}
   scout:{
     tasks:Record<Pool,ScoutTask|null>
     quotaLeft:Record<Pool,number>

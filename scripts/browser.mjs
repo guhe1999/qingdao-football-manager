@@ -43,7 +43,7 @@ try {
   await goto()
   await page.locator('.setup form').waitFor()
   // 1. 副标题、页面标题、默认队名与区市联动、24 队防撞名
-  assert.equal(await page.title(), '青岛足球经理：岛城绿茵传奇')
+  assert.equal(await page.title(), '青岛足球经理 · 岛城绿茵传奇')
   assert.match(await read('.setupTitle'), /岛城绿茵传奇/)
   assert.match(await read('.setupTitle'), /从青岛丙级联赛出发/)
   const nameInput = page.locator('input[maxlength]')

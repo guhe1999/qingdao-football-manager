@@ -1,47 +1,42 @@
-# 青岛足球经理：岛城绿茵传奇
+# 青岛足球经理 · 岛城绿茵传奇
 
-从青岛丙级起步，在十区市中选择主场，带领俱乐部冲击甲级冠军。所有数据保存在当前浏览器的当前源中。球队、球员和赛事均为游戏设定。
+从青岛丙级起步，在十区市中选择主场，带领俱乐部冲击甲级冠军。所有数据保存在当前浏览器的本地存储中，纯前端离线可玩。球队、球员和赛事均为游戏设定。
 
-## 本地启动与检查
+## 在线试玩
 
-使用 Node 22.22.1 和 npm 11.20.0。在项目根目录执行下列命令。
+- GitHub Pages：<https://guhe1999.github.io/qingdao-football-manager/>
+
+## 本地运行与检查
+
+建议使用 Node.js 22 及配套 npm。在项目根目录执行下列命令：
 
 ```sh
 npm ci
 npm run dev
 ```
 
+完整校验与本地生产预览：
+
 ```sh
 npm run typecheck
 npm run lint
 npm test
 npm run build
-npm run preview -- --host 127.0.0.1 --port 4193 --strictPort
+npm run preview
 ```
 
-打开 <http://127.0.0.1:4193/>。请固定地址和端口，否则浏览器将使用独立存储。右上角设置可导出、导入 `.qdfm.json` 或二次确认重置。在新设备上也可从创队页载入备份。
+浏览器本地存档按页面源（origin）隔离，建议使用固定访问地址；右上角「存档设置」支持导出、导入 `.qdfm.json` 备份或二次确认重置，在新设备上也可从创队页直接载入备份。
 
 ### 生产构建交互验证
 
-先运行 `npm run build`。在有 Chromium 运行库和中文字体的环境中执行下列命令。脚本会在本机 4194 端口启动独立的 Vite 生产预览，使用一次性浏览器环境，退出时关闭预览。
+先运行 `npm run build`。在具备 Chromium 运行库与中文字体的环境中执行下列命令，脚本会启动独立的本地 Vite 生产预览并使用一次性无头浏览器执行全流程验收，退出时自动关闭预览：
 
 ```sh
 npx playwright install chromium --only-shell
 npm run e2e
 ```
 
-本次验收机器已将浏览器、缺少的 Ubuntu 动态库、npm 及缓存放在工作区内，可在根目录使用下列环境变量复测。系统预装 npm 的全局配置含废弃的 globalignorefile，本地使用同版本官方 npm，未修改系统配置。
-
-```sh
-export PATH="$PWD/.cache/tools/node_modules/.bin:$PATH"
-export npm_config_cache="$PWD/.cache/npm"
-export PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/browsers"
-export LD_LIBRARY_PATH="$PWD/.cache/deb/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
-export TMPDIR="$PWD/.cache/tmp" XDG_CACHE_HOME="$PWD/.cache"
-npm run e2e
-```
-
-脚本走真实按钮和文件输入，验证 1440×900、1280×800、390×844，截图保存在忽略的 `test-results/`。它从浏览器内的 6x 点击计时至奖励面板挂载，覆盖调阵、暂停、自然结束、精英及免费招募、升级、刷新恢复、市场刷新、回放、重置、长队名、导入、赛季收官及下一赛季。单测另覆盖确定性、统计分布、跨窗口写冲突、经济与十季循环。用 `npm test -- --reporter verbose --silent=false` 查看推演样本耗时和胜场数据。
+脚本通过真实按钮与文件输入覆盖 1440×900、1280×800、390×844 视口（截图保存在 `.gitignore` 忽略的 `test-results/`），验证 6x 直播计时、调阵、暂停、自然结束、精英及免费招募、升级、刷新恢复、市场刷新、回放、重置、长队名、导入、轮空推进、赛季收官与跨季晋级。单元测试另覆盖确定性、统计分布、跨窗口写冲突、经济与十季循环；可用 `npm test -- --reporter verbose --silent=false` 查看推演样本耗时与胜场数据。
 
 ## 游玩与数值约定
 
@@ -58,4 +53,4 @@ npm run e2e
 
 - 依赖方向为 `types ← data ← engine ← state ← ui`。ESLint 限制跨层导入及纯函数层对浏览器、时钟、随机全局对象的访问。引擎只读传入状态，使用 Mulberry32。Vite 插件仅处理 Zod 注释中被 Rollup 当作指令的两个说明示例。
 - IndexedDB 存储 SaveGameV2（兼容由 SaveGameV1 自动迁移，槽位 Key 保持 `qdfm.v1`）与最近 50 场己队详细战报。localStorage 只放启动摘要。写入队列串行处理，事务内比较修订号，重置也保留新修订号。冲突窗口可先导出再刷新。存档验证包括版本、字段、联赛分组、赛程、战报和时序，未知版本拒绝载入。GameSaveRepository 和 LeaderboardGateway 为扩展接口。
-- 单机无后端和云同步，清理站点数据会删除进度。本地校验不能防止人为构造合法数据。按赛季收支做了初始平衡，首次夺冠与集齐传奇的具体赛季取决于策略和随机结果，尚无长期真人试玩数据。浏览器验收使用无头 Chromium，手机采用视口模拟。
+- 单机无后端和云同步，清理站点数据会删除进度。本地校验不能防止人为构造合法数据。按赛季收支做了初始平衡，首次夺冠与集齐传奇的具体赛季取决于策略和随机结果。

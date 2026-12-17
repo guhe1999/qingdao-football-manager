@@ -206,11 +206,12 @@ export function Scout({ g, go }: PageProps) {
                 className={n === 1 ? 'primary' : 'secondary'}
                 disabled={locked || g.coins < fee}
                 onClick={() => {
-                  const result = draw(g, key, n)
-                  if (result) {
-                    commit(result.game)
+                  commit((current) => {
+                    const result = draw(current, key, n)
+                    if (!result) return current
                     set(result.rewards)
-                  }
+                    return result.game
+                  })
                 }}
               >
                 {n === 1 ? '招募一次' : '招募五连'} {fee ? fee.toLocaleString() + ' 币' : '免费'}
@@ -307,7 +308,7 @@ export function Market({ g }: PageProps) {
         <button
           className="secondary"
           disabled={g.coins < refreshCost(g)}
-          onClick={() => commit(refresh(g))}
+          onClick={() => commit(refresh)}
         >
           <RefreshCw size={16} /> 刷新 · {refreshCost(g)} 币
         </button>
@@ -329,7 +330,7 @@ export function Market({ g }: PageProps) {
             <button
               disabled={g.coins < asking(p) || g.roster.some((x) => x.name === p.name)}
               className="primary"
-              onClick={() => commit(sign(g, p))}
+              onClick={() => commit((current) => sign(current, p))}
             >
               签约 · {asking(p).toLocaleString()} 币
             </button>
@@ -413,14 +414,14 @@ export function Academy({ g }: PageProps) {
           <button
             className="primary"
             disabled={p.level === 30 || g.coins < cost(p)}
-            onClick={() => commit(train(g, choice, 'level'))}
+            onClick={() => commit((current) => train(current, choice, 'level'))}
           >
             {p.level === 30 ? '已满级' : `升级至 Lv.${p.level + 1} · ${cost(p)} 币`}
           </button>
           <button
             className="secondary"
             disabled={p.stars === 5 || g.coins < fee.coins || g.badges < fee.badges}
-            onClick={() => commit(train(g, choice, 'star'))}
+            onClick={() => commit((current) => train(current, choice, 'star'))}
           >
             {p.stars === 5 ? '已满星' : `升星 +10% · ${fee.badges} 徽章 + ${fee.coins} 币`}
           </button>
@@ -437,7 +438,7 @@ export function Academy({ g }: PageProps) {
           <button
             className="secondary danger"
             onClick={() => {
-              commit(train(g, choice, 'release'))
+              commit((current) => train(current, choice, 'release'))
               set(false)
               choose(0)
               select('')

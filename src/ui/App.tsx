@@ -193,7 +193,7 @@ function SettingsPanel({ g, close }: { g: SaveGameV1 | null; close: () => void }
   )
 }
 export function App() {
-  const { game: g, status, pending } = useGame()
+  const { game: g, status, pending, message } = useGame()
   const [page, show] = useState(1),
     [settings, open] = useState(false),
     [guide, guideOpen] = useState(true)
@@ -203,11 +203,12 @@ export function App() {
     window.scrollTo(0, 0)
   }
   if (status === 'loading') return <div className="setup">正在加载 {summary()}</div>
-  if (status === 'conflict')
+  if (status === 'conflict' || status === 'storage')
     return (
       <div className="setup">
         <div className="panel pad stack">
-          另一窗口已更新存档或写入失败，已暂停游戏以保护进度。
+          <p role="alert">{message}</p>
+          {g && <p>重新载入会丢失未保存的进度，建议先导出存档。</p>}
           <button className="primary" onClick={() => location.reload()}>
             重新载入
           </button>
@@ -222,7 +223,7 @@ export function App() {
           <SettingsPanel g={null} close={() => open(false)} />
         ) : (
           <div className="panel pad stack">
-            本地存档损坏或不可用，已停止自动写入。
+            本地存档损坏或版本不支持，已停止自动写入。
             <button className="secondary" onClick={() => open(true)}>
               从备份恢复或重置
             </button>

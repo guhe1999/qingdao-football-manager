@@ -114,10 +114,12 @@ export function Lineup(props: PageProps) {
       return
     }
     if (selected !== i) {
-      const roster = [...g.roster]
-      roster[i] = g.roster[selected]!
-      roster[selected] = g.roster[i]!
-      commit({ ...g, roster })
+      commit((current) => {
+        const roster = [...current.roster]
+        roster[i] = current.roster[selected]!
+        roster[selected] = current.roster[i]!
+        return { ...current, roster }
+      })
     }
     select(null)
   }
@@ -146,7 +148,7 @@ export function Lineup(props: PageProps) {
                 className={g.formation === f ? 'active goldEdge' : ''}
                 onClick={() => {
                   select(null)
-                  commit({ ...g, formation: f })
+                  commit((current) => ({ ...current, formation: f }))
                 }}
               >
                 {f}
@@ -158,7 +160,7 @@ export function Lineup(props: PageProps) {
               <button
                 key={s}
                 className={g.style === s ? 'active' : ''}
-                onClick={() => commit({ ...g, style: s })}
+                onClick={() => commit((current) => ({ ...current, style: s }))}
               >
                 {s}
               </button>
@@ -168,7 +170,7 @@ export function Lineup(props: PageProps) {
             className="outlineGold"
             onClick={() => {
               select(null)
-              commit({ ...g, roster: best(g.roster, g.formation) })
+              commit((current) => ({ ...current, roster: best(current.roster, current.formation) }))
             }}
           >
             一键最优上阵

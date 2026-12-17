@@ -1,4 +1,4 @@
-import type { ChronicleCard, RealClubDef } from '../types'
+import type { ChronicleCard, DistrictMeta, RealClubDef } from '../types'
 
 // 40 支联赛 NPC 俱乐部（槽位 id = 1..40 严格对应 L0:[1..7,24] / L1:[8..15] / L2:[16..23] / L3:[25..32] / L4:[33..40]）
 // signatureLineup 按 4-3-3 位置顺序排布：[ATK×3, MID×3, DEF×4, GK×1]
@@ -150,6 +150,115 @@ export const arenaClubs: readonly (readonly [number, string])[] = [
   [8, '平度大泽山队'], [9, '莱西姜山湿地'], [0, '市南汇泉湾队'], [1, '市北小港海浪'], [2, '李沧百果山队'],
   [3, '崂山太清社区'], [4, '西海岸积米崖'], [6, '即墨墨水河队'], [7, '胶州三里河队'],
 ] as const
+
+// 创队页十区市 2026 真实足球名片与主场元数据（默认主副色全部避开同区 L0 对手主色）
+export const districtMeta: readonly DistrictMeta[] = [
+  {
+    name: '市南',
+    stadium: '天泰体育场',
+    coords: "36°03'N · 120°20'E",
+    built: '1933 始建 · 百年老天泰',
+    landmark: '栈桥 · 汇泉湾 · 八大关',
+    presetName: '海牛焰橙白',
+    colors: ['#e65100', '#f4f7fb'],
+    silhouette: 'tiantai',
+  },
+  {
+    name: '市北',
+    stadium: '弘诚体育场',
+    coords: "36°05'N · 120°21'E",
+    built: '老城热土 · 登州路看球文化',
+    landmark: '登州路 · 海泊河 · 台东',
+    presetName: '红狮赤金',
+    colors: ['#c63a43', '#efb345'],
+    silhouette: 'bowl',
+  },
+  {
+    name: '李沧',
+    stadium: '李沧虎山球场',
+    coords: "36°09'N · 120°26'E",
+    built: '草根摇篮 · 校园青训沃土',
+    landmark: '沧口 · 虎山 · 李村河',
+    presetName: '沧口深青白',
+    colors: ['#16736b', '#f4f7fb'],
+    silhouette: 'park',
+  },
+  {
+    name: '崂山',
+    stadium: '国信体育场',
+    coords: "36°06'N · 120°27'E",
+    built: '钻石穹顶 · 海风看台',
+    landmark: '石老人 · 浮山湾 · 沙子口',
+    presetName: '海浪蓝白',
+    colors: ['#1962b9', '#ffffff'],
+    silhouette: 'diamond',
+  },
+  {
+    name: '西海岸新区',
+    stadium: '西海岸大学城体育场',
+    coords: "35°53'N · 120°03'E",
+    built: '2026中超主场 · 争霸赛冠军',
+    landmark: '金沙滩 · 唐岛湾 · 灵山湾',
+    presetName: '西海岸绿金',
+    colors: ['#157a5b', '#f0be67'],
+    silhouette: 'modern',
+  },
+  {
+    name: '城阳',
+    stadium: '青春足球场',
+    coords: "36°16'N · 120°23'E",
+    built: '5万人专业球场 · 白沙湾基地',
+    landmark: '青春足球场 · 白沙湾 · 红岛',
+    presetName: '海牛橙蓝',
+    colors: ['#e65100', '#164e96'],
+    silhouette: 'qingchun',
+  },
+  {
+    name: '即墨',
+    stadium: '即墨创智体育场',
+    coords: "36°23'N · 120°30'E",
+    built: '蓝谷航海 · 古城新势力',
+    landmark: '即墨古城 · 鳌山湾 · 蓝谷',
+    presetName: '碧海青金',
+    colors: ['#183b5e', '#e3b04b'],
+    silhouette: 'modern',
+  },
+  {
+    name: '胶州',
+    stadium: '胶州体育中心',
+    coords: "36°16'N · 120°02'E",
+    built: '少海绿茵 · 胶澳劲旅',
+    landmark: '少海 · 上合示范区 · 三里河',
+    presetName: '胶澳墨绿金',
+    colors: ['#186a4d', '#e8b857'],
+    silhouette: 'bowl',
+  },
+  {
+    name: '平度',
+    stadium: '平度奥体中心',
+    coords: "36°46'N · 119°58'E",
+    built: '2026青超冠军 · 平度永大主场',
+    landmark: '大泽山 · 现河 · 奥体中心',
+    presetName: '永大赤金',
+    colors: ['#b91c1c', '#f2be42'],
+    silhouette: 'bowl',
+  },
+  {
+    name: '莱西',
+    stadium: '莱西体育中心',
+    coords: "36°52'N · 120°31'E",
+    built: '追风少年青训 · 月湖热土',
+    landmark: '莱西湖 · 月湖 · 姜山湿地',
+    presetName: '追风天蓝白',
+    colors: ['#0284c7', '#ffffff'],
+    silhouette: 'park',
+  },
+]
+
+export const districtDefaultColors: readonly [string, string][] = districtMeta.map((d) => [
+  d.colors[0],
+  d.colors[1],
+])
 
 // 创队页十区市 2026 真实足球名片
 export const districtCards: readonly string[] = [

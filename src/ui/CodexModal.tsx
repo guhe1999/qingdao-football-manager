@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Lock } from 'lucide-react'
+import { ArrowRight, BookOpen, Compass } from 'lucide-react'
 import type { Grade, SaveGame } from '../types'
 import { chronicleCards, colors, grades, positions, realPlayers } from '../data'
 import { Modal } from './Management'
@@ -13,13 +13,28 @@ const poolHint: Record<Grade, string> = {
   N: '市长杯·社区青训 / 转会',
 }
 
-export function CodexModal({ g, close }: { g: SaveGame; close: () => void }) {
+const orderedGrades: Grade[] = ['UR', 'SSR', 'SR', 'R', 'N']
+
+export function CodexModal({
+  g,
+  close,
+  onScout,
+}: {
+  g: SaveGame
+  close: () => void
+  onScout?: () => void
+}) {
   const [tab, setTab] = useState<'players' | 'chronicles'>('players')
   const [gradeFilter, setGradeFilter] = useState<'ALL' | Grade>('ALL')
   const unlocked = new Set(g.unlockedRealIds)
-  const orderedGrades: Grade[] = ['UR', 'SSR', 'SR', 'R', 'N']
   const list =
     gradeFilter === 'ALL' ? realPlayers : realPlayers.filter((p) => p.grade === gradeFilter)
+
+  const tierStats = orderedGrades.map((grade) => {
+    const total = realPlayers.filter((p) => p.grade === grade).length
+    const got = realPlayers.filter((p) => p.grade === grade && unlocked.has(p.realId)).length
+    return { grade, got, total }
+  })
 
   return (
     <Modal className="codexModal" close={close}>
@@ -27,7 +42,7 @@ export function CodexModal({ g, close }: { g: SaveGame; close: () => void }) {
         <h2>
           <BookOpen size={18} /> 岛城绿茵图鉴
         </h2>
-        <p>
+        <p className="tabular">
           已收集真实球星 <b>{unlocked.size}</b> / {realPlayers.length}
         </p>
       </div>
@@ -44,6 +59,41 @@ export function CodexModal({ g, close }: { g: SaveGame; close: () => void }) {
       </div>
       {tab === 'players' ? (
         <>
+          <button
+            type="button"
+            className="codexBanner"
+            onClick={() => setTab('chronicles')}
+          >
+            <div className="codexBannerText">
+              <small>1924 → 2002 · 岛城赛纪特展</small>
+              <strong>百年天泰与 2002 足协杯荣光</strong>
+            </div>
+            <span className="codexBannerCta">
+              4 篇赛纪 <ArrowRight size={12} />
+            </span>
+          </button>
+
+          <div className="codexProgress">
+            {tierStats.map(({ grade, got, total }) => (
+              <div key={grade} className="codexTierStat">
+                <div>
+                  <b style={{ color: colors[grade] }}>{grade}</b>
+                  <span className="tabular">
+                    {got}/{total}
+                  </span>
+                </div>
+                <div className="codexTierBar">
+                  <i
+                    style={{
+                      width: `${total ? Math.round((got / total) * 100) : 0}%`,
+                      background: colors[grade],
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
           <div className="codexFilters">
             <button
               className={'ghost' + (gradeFilter === 'ALL' ? ' pickedChip' : '')}
@@ -74,7 +124,7 @@ export function CodexModal({ g, close }: { g: SaveGame; close: () => void }) {
                   >
                     <div className="codexRow">
                       <b style={{ color: colors[tpl.grade] }}>{tpl.grade}</b>
-                      <strong>{known ? tpl.name : '???'}</strong>
+                      <strong>{known ? tpl.name : `${tpl.clubTag} · #${tpl.shirtNo} 线索`}</strong>
                       <span className="codexMeta">
                         {known ? `#${tpl.shirtNo} · ` : ''}
                         {positions[tpl.role]}
@@ -90,7 +140,7 @@ export function CodexModal({ g, close }: { g: SaveGame; close: () => void }) {
                       </>
                     ) : (
                       <p className="codexBio lockedHint">
-                        <Lock size={11} /> {poolHint[tpl.grade]}
+                        <Compass size={11} /> 获取途径：{poolHint[tpl.grade]}
                       </p>
                     )}
                   </article>
@@ -112,9 +162,24 @@ export function CodexModal({ g, close }: { g: SaveGame; close: () => void }) {
           </div>
         </div>
       )}
-      <small className="codexFooter">
-        按 {grades.join(' / ')} 五阶收录青岛职业队、青超豪强与 02 黄金一代名宿
-      </small>
+      <div className="codexBottom">
+        <small className="codexFooter">
+          按 {grades.join(' / ')} 五阶收录青岛职业队、青超豪强与 02 黄金一代名宿
+        </small>
+        {onScout && (
+          <button
+            type="button"
+            className="primary"
+            style={{ minHeight: 34, padding: '0 12px', fontSize: 12, flex: 'none' }}
+            onClick={() => {
+              close()
+              onScout()
+            }}
+          >
+            前往球探招募
+          </button>
+        )}
+      </div>
     </Modal>
   )
 }

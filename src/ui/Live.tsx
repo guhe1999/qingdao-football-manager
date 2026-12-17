@@ -1,15 +1,26 @@
 import { audio, useAudio } from '../state/audio'
-import { ChevronDown, Shield, Trophy, Volume2, VolumeX, Wind, Zap } from 'lucide-react'
+import { useUiPrefs } from '../state/uiPrefs'
+import {
+  ChevronDown,
+  ClipboardList,
+  Shield,
+  Trophy,
+  Volume2,
+  VolumeX,
+  Wind,
+  Zap,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { HighlightOutcome, MatchEvent, Report, SaveGame } from '../types'
 import { leagueNames } from '../data'
+import { summaryNoteCopy } from '../data/flavorCopy'
 import { counter, team } from '../engine/rating'
 import { duration } from '../engine/matchSimulator'
-import { replayLength, resolveHighlightClip, revealAt } from '../engine/goalReplay'
+import { deriveLiveDisplayState } from '../engine/liveDisplay'
 import { advance, leagueOf, maxRounds } from '../engine/leagueScheduler'
 import { arenaPlayerTeam, type ArenaReport, type arenaReward } from '../engine/arena'
 import { commit } from '../state/gameStore'
-import { ReplayController, visible } from '../state/replayController'
+import { ReplayController } from '../state/replayController'
 import { Crest } from './Art'
 import { Pitch2D } from './Pitch2D'
 import { Modal } from './Management'
@@ -86,12 +97,12 @@ export function Live({
     away = matchTeam(r.away)
   const opponentTeam = r.home === 0 ? away : home
   const venueLabel = r.league < 0 ? '白沙湾足球基地' : home.stadium
-  const feed = visible(r.events, time),
-    last = feed.at(-1)!,
-    stats = last.stats
-  const minute = Math.max(last.minute, Math.floor((time * 90) / duration))
   const our = r.home === 0 ? 0 : 1,
     c = counter(r.styles[our], r.styles[1 - our]!)
+
+  const display = deriveLiveDisplayState(r.events, time, home, away, manual)
+  const stats = display.displayStats
+
   const switchSpeed = (s: 1 | 3 | 6) => {
     clock.change(performance.now(), s)
     setSpeed(s)
@@ -108,40 +119,31 @@ export function Live({
     clock.skip()
   }
 
-  const hasCuratedHighlights = r.events.some((e) => Boolean(e.highlight))
-  const highlights = feed.filter((e) => (hasCuratedHighlights ? Boolean(e.highlight) : e.kind === 'goal'))
-  const activeHighlight =
-    manual && time - manual.at >= 0 && time - manual.at < replayLength
-      ? manual.event
-      : highlights
-          .slice()
-          .reverse()
-          .find((e) => time - e.virtualTimeMs >= 0 && time - e.virtualTimeMs <= replayLength)
-  const elapsed =
-    time -
-    (manual && activeHighlight === manual.event
-      ? manual.at
-      : (activeHighlight?.virtualTimeMs ?? 0))
-
-  const activeClip = activeHighlight ? resolveHighlightClip(activeHighlight, home, away) : undefined
-  const activeRevealed = Boolean(activeClip && elapsed / replayLength >= revealAt)
-  const activeKey = activeHighlight
-    ? `${activeHighlight.virtualTimeMs}-${manual && activeHighlight === manual.event ? manual.at : 'auto'}`
+  const activeKey = display.activeHighlight
+    ? `${display.activeHighlight.virtualTimeMs}-${display.isManualActive && manual ? manual.at : 'auto'}`
     : ''
 
   useEffect(() => {
-    if (activeClip?.outcome === 'goal' && activeRevealed && activeKey !== lastSoundKey.current) {
+    if (
+      display.activeClip?.outcome === 'goal' &&
+      display.activeRevealed &&
+      activeKey !== lastSoundKey.current
+    ) {
       lastSoundKey.current = activeKey
-      audio.sound(activeClip.attackSide === our ? 'home' : 'away')
+      audio.sound(display.activeClip.attackSide === our ? 'home' : 'away')
     }
-  }, [activeClip, activeRevealed, activeKey, our])
+  }, [display.activeClip, display.activeRevealed, activeKey, our])
 
   return (
     <section className="live">
       <header className="panel scoreboard">
         <div className="spread">
           <span>
-            {history ? '战报回放' : r.league < 0 ? '排名赛 · 白沙湾基地' : leagueNames[r.league] + ' · R' + r.round}{' '}
+            {history
+              ? '战报回放'
+              : r.league < 0
+                ? '排名赛 · 白沙湾基地'
+                : leagueNames[r.league] + ' · R' + r.round}{' '}
             · {venueLabel}
             {opponentTeam.coach ? ' · ' + opponentTeam.coach : ''}
           </span>
@@ -153,13 +155,16 @@ export function Live({
             >
               {prefs.muted ? <VolumeX /> : <Volume2 />}
             </button>
-            <b className="clock">{minute}′</b>
+            <b className="clock">{display.minute}′</b>
           </div>
         </div>
         <div className="scores">
           <Crest club={home} />
           <strong>{home.name}</strong>
-          <b>{stats.goals.join(' - ')}</b>
+          <div className="scoreCenter">
+            <b className="tabular">{stats.goals.join(' - ')}</b>
+            {display.isSuspense && <span className="suspensePill">进攻悬念中</span>}
+          </div>
           <strong>{away.name}</strong>
           <Crest club={away} />
         </div>
@@ -170,11 +175,11 @@ export function Live({
       <Pitch2D
         home={home}
         away={away}
-        event={last}
+        event={display.displayLast}
         time={time}
-        minute={minute}
-        highlightEvent={activeHighlight}
-        elapsed={elapsed}
+        minute={display.minute}
+        highlightEvent={display.activeHighlight}
+        elapsed={display.activeElapsed}
         overlay={
           <div className="speedDock" ref={speedDockRef}>
             <button
@@ -188,7 +193,7 @@ export function Live({
               onClick={() => setMenuOpen((v) => !v)}
             >
               <span>{paused ? '已暂停' : `${speed}x`}</span>
-              <ChevronDown size={12} className="speedCaret" />
+              <ChevronDown size={13} className="speedCaret" />
             </button>
             {menuOpen && (
               <div className="speedMenu" role="group" aria-label="比赛播放控制">
@@ -222,7 +227,7 @@ export function Live({
       <div className="controls panel">
         <div className="timeline">
           <i style={{ width: (time / duration) * 100 + '%' }} />
-          {highlights.map((e) => {
+          {display.revealedHighlights.map((e) => {
             const outcome = e.highlight?.outcome ?? 'goal'
             return (
               <span
@@ -232,12 +237,21 @@ export function Live({
               />
             )
           })}
+          {display.suspenseHighlights.map((e) => (
+            <span
+              key={'sus-' + e.virtualTimeMs}
+              className="tMark tSuspense"
+              style={{ left: (e.virtualTimeMs / duration) * 100 + '%' }}
+            />
+          ))}
         </div>
         <div className="chips">
-          {!highlights.length && <small>精彩回合后可点选回放</small>}
-          {highlights.map((e) => {
+          {!display.revealedHighlights.length && (
+            <small>{display.isSuspense ? '关键进攻进行中，揭晓后可点选回放' : '精彩回合后可点选回放'}</small>
+          )}
+          {display.revealedHighlights.map((e) => {
             const outcome = e.highlight?.outcome ?? 'goal'
-            const isCurrent = activeHighlight === e
+            const isCurrent = display.activeHighlight === e
             return (
               <button
                 key={e.virtualTimeMs}
@@ -253,13 +267,17 @@ export function Live({
         </div>
       </div>
       <div className="panel feed">
-        {feed
+        {display.displayFeed
           .slice(-4)
           .reverse()
-          .map((e) => (
+          .map(({ event: e, suspense }) => (
             <article
               key={e.virtualTimeMs}
-              className={e.kind + (e.highlight && e.kind !== 'goal' ? ' chance' : '')}
+              className={
+                suspense
+                  ? 'suspenseItem'
+                  : e.kind + (e.highlight && e.kind !== 'goal' ? ' chance' : '')
+              }
             >
               <b>{e.minute}′</b>
               <span>{e.text}</span>
@@ -273,7 +291,7 @@ export function Live({
             <div key={key}>
               <div className="spread">
                 {['控球', '射门', '射正'][i]}
-                <b>{i === 0 ? a + '%' : a + ' - ' + b}</b>
+                <b className="tabular">{i === 0 ? a + '%' : a + ' - ' + b}</b>
               </div>
               <div className="statbar">
                 <i style={{ width: (a + b ? a / (a + b) : 0.5) * 100 + '%' }} />
@@ -301,6 +319,7 @@ export function Summary({
   reward: ReturnType<typeof arenaReward> | undefined
   exit: (n: number) => void
 }) {
+  const ui = useUiPrefs()
   const award = g.award,
     season = g.round === maxRounds(g) + 1 && !history,
     byeEnd = season && award?.match === 0 && award?.ticket === 0
@@ -308,44 +327,76 @@ export function Summary({
     result = r.home ? b - a : a - b
   if (arena && reward) {
     const rival = arenaPlayerTeam(r.away, g.club.name)
+    const note = summaryNoteCopy(ui.tone, {
+      result: reward.won ? 'win' : 'loss',
+      district: g.club.district,
+      opponentName: rival.name,
+      hasCaptain: g.captain,
+    })
     return (
       <Modal>
-        <Trophy className="gold" />
+        {reward.won ? (
+          <Trophy size={42} className="summaryIcon isWin" />
+        ) : (
+          <ClipboardList size={42} className="summaryIcon isLoss" />
+        )}
         <h2>
           {reward.won ? '挑战成功' : '挑战失利'} · #{g.arena.rank}
         </h2>
-        <h3>
+        <h3 className="tabular">
           {g.club.name} {a} : {b} {rival.name}
         </h3>
         {reward.swapped ? (
-          <p className="green">
+          <p className="green tabular">
             与 {rival.name} 互换排名：#{reward.prevRank} → #{g.arena.rank}
           </p>
         ) : reward.won && g.arena.rank === 1 ? (
           <p className="gold">卫冕切磋获胜 · 稳居榜首 #1</p>
         ) : null}
         {arena.penalties && (
-          <p>
+          <p className="tabular">
             点球决胜 · {arena.penalties.rounds} 轮 · {arena.penalties.score.join(' : ')}
           </p>
         )}
-        <p>
+        <p className="tabular">
           共获得 {reward.coins} 币 · {reward.gems} 钻
         </p>
         {reward.bonus.gems > 0 && (
-          <p className="gold">
+          <p className="gold tabular">
             含首次突破 +{reward.bonus.coins} 币 · +{reward.bonus.gems} 钻
           </p>
         )}
+        <div className="summaryNote">
+          <strong>{note.title}：</strong>
+          {note.text}
+        </div>
         <button className="primary" onClick={() => exit(3)}>
           返回排名赛
         </button>
       </Modal>
     )
   }
+
+  const outcomeKey: 'win' | 'draw' | 'loss' = result > 0 ? 'win' : result === 0 ? 'draw' : 'loss'
+  const opp = team(g, r.home || r.away)
+  const note = summaryNoteCopy(ui.tone, {
+    result: outcomeKey,
+    district: g.club.district,
+    opponentName: opp.name,
+    hasCaptain: g.captain,
+  })
+  const showTrophy = season ? (award ? award.change >= 0 : true) : outcomeKey === 'win'
+  const showShield = !showTrophy && outcomeKey === 'draw'
+
   return (
     <Modal>
-      <Trophy size={44} className="gold mx-auto" />
+      {showTrophy ? (
+        <Trophy size={42} className="summaryIcon isWin" />
+      ) : showShield ? (
+        <Shield size={42} className="summaryIcon isDraw" />
+      ) : (
+        <ClipboardList size={42} className="summaryIcon isLoss" />
+      )}
       <h2>
         {history
           ? '回放结束'
@@ -360,7 +411,7 @@ export function Summary({
       {byeEnd ? (
         <p>末轮轮空休整 · 赛季正式收官</p>
       ) : (
-        <div className="finalScore">
+        <div className="finalScore tabular">
           {team(g, r.home).name}{' '}
           <b>
             {a} : {b}
@@ -370,7 +421,7 @@ export function Summary({
       )}
       {!history && award && (
         <>
-          <div className="rewards">
+          <div className="rewards tabular">
             {byeEnd ? (
               <span>
                 本轮状态 <b>轮空休整（+0 币）</b>
@@ -416,7 +467,7 @@ export function Summary({
                       ? '冠军'
                       : '保级'}
               </h3>
-              <p>
+              <p className="tabular">
                 排名奖励 +{award.bonus} 币 · 钻石 +{award.gems}{' '}
                 {award.milestone > 0 && ` · 首次里程碑 +${award.milestone} 币`}
               </p>
@@ -435,13 +486,23 @@ export function Summary({
       )}
       {!byeEnd && (
         <>
-          <div className="spread">
-            {r.events.at(-1)!.ratings.map((p) => (
-              <span key={p.name}>
-                {p.name} {p.score.toFixed(1)}
-              </span>
-            ))}
+          <div className="ratingBlock">
+            <h4>本场队内评分（前三）</h4>
+            <div className="ratingRow tabular">
+              {r.events.at(-1)!.ratings.map((p) => (
+                <span key={p.name}>
+                  {p.name}
+                  <b>{p.score.toFixed(1)}</b>
+                </span>
+              ))}
+            </div>
           </div>
+          {!history && (
+            <div className="summaryNote">
+              <strong>{note.title}：</strong>
+              {note.text}
+            </div>
+          )}
           <details className="finalEvents">
             <summary>全场解说 · {r.events.length} 条</summary>
             {r.events.map((e) => (

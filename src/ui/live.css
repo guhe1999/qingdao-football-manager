@@ -1,84 +1,241 @@
-.live{display:grid;gap:var(--gap);padding:var(--gap) 12px;height:100dvh;width:min(100%,1200px);margin:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto}
-.scoreboard{padding:9px 12px;text-align:center}
-.scoreboard>.spread{font-size:13px;color:var(--muted);padding-bottom:6px;border-bottom:1px solid var(--edge)}
-.clock{background:#10ae85;color:white;padding:2px 8px;border-radius:6px}
-.scores{display:grid;grid-template-columns:auto minmax(0,1fr) 72px minmax(0,1fr) auto;align-items:center;gap:5px;padding:7px 0}
-.scores b{font-size:24px}.scores .crest{width:26px}.scoreboard small{background:#091e2f;padding:2px 10px;border-radius:20px;font-size:12px;border:1px solid #3e7066}
-.field{overflow:hidden;align-self:center}
-.caption{display:flex;align-items:center;padding:0 10px;height:40px;gap:10px;font-size:13px}
-.caption b,.chips button{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;font-size:12px;color:var(--mint);background:#15bf9826;white-space:nowrap}
-.caption .capSuspense,.caption .capGoal{background:#c184262e;color:var(--gold);border:1px solid #846330}
-.caption .capSave{background:#16849c36;color:#7df2ff;border:1px solid #388da3}
-.caption .capPost{background:#b8621c36;color:#ffbc6e;border:1px solid #9c6129}
-.caption .capMiss{background:#435e7a44;color:#cde4fb;border:1px solid #597b9c}
-.pitchStage{position:relative;display:flex;flex:1;min-height:0}
-.pitch2d{display:block;width:100%;height:clamp(200px,calc(28.5dvh + 9.9px),248px);background:#145d3c}
-.pitchStatus{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;transition:opacity 220ms ease}
-.pitchStatus.isVisible{opacity:1}
-.pitchStatus.isHidden{opacity:0}
-.statusPill{background:#081a2bcc;border:1px solid #48798a99;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px;padding:9px 18px;text-align:center;box-shadow:0 8px 24px #020b1580;max-width:88%}
-.statusMain{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:15px;color:#f4faff;white-space:nowrap}
-.statusSub{display:block;margin-top:3px;font-size:11px;color:#9fc5df;white-space:nowrap}
-.statusIcon{font-size:13px;line-height:1}
-.liveDot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint);flex:none}
-.speedDock{position:absolute;left:8px;bottom:8px;z-index:6;display:flex;align-items:center}
-.speedBadge{height:28px;padding:0 9px;border-radius:999px;background:#071928cc;border:1px solid #48798aa8;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#eef7ff;font-size:12px;font-weight:700;gap:3px;box-shadow:0 4px 14px #020b1588;white-space:nowrap}
-.speedBadge.isOpen{border-color:var(--mint);color:#fff}
-.speedBadge.isPaused{border-color:#c99d4c;color:var(--gold)}
-.speedBadge .speedCaret{width:12px;height:12px;transition:transform 160ms ease}
-.speedBadge.isOpen .speedCaret{transform:rotate(-90deg)}
-.speedMenu{position:absolute;left:calc(100% + 6px);bottom:0;display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:999px;background:#071928e3;border:1px solid #48798ab8;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 22px #010913b8;white-space:nowrap}
-.speedMenu button{height:24px;padding:0 7px;border-radius:999px;font-size:11.5px;font-weight:700;color:#c7daec;white-space:nowrap}
-.speedSep{width:1px;height:14px;background:#436c8288;margin:0 2px;flex:none}
-.speedMenu .speedPause{color:#eef7ff}
-.speedMenu .speedPause.isResume{color:var(--mint)}
-.speedMenu .speedSkip{color:var(--gold)}
-.shot{filter:drop-shadow(0 0 1.2px #ffd96a)}
-.stats{display:flex;align-items:center}
-.controls{padding:5px 6px 4px;display:flex;flex-direction:column;justify-content:center;gap:2px}
-.timeline,.statbar{height:4px;background:#30445c;margin:5px 4px;border-radius:4px;overflow:hidden}
-.timeline{position:relative;overflow:visible;height:6px;margin:4px 6px 5px}
-.timeline i,.statbar i{height:100%;display:block;background:#18c59c;border-radius:4px}
-.tMark{position:absolute;top:50%;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);border:1px solid #091320;pointer-events:none}
-.tGoal{background:var(--gold);box-shadow:0 0 6px #ffcf6eaa;z-index:2}
-.tChance{background:#52e5ff;box-shadow:0 0 5px #52e5ff88;z-index:1}
-.chips{display:flex;gap:6px;align-items:center;padding:0 4px;height:28px;overflow-x:auto;scrollbar-width:none}
-.chips button{flex:none}
-.chips .chipGoal{background:#c184262e;color:var(--gold);border:1px solid #846330}
-.chips .chipChance{background:#1c475c44;color:#9ce9ff;border:1px solid #3c7894}
-.chips .chipActive{outline:1.5px solid #fff;filter:brightness(1.2)}
-.chips small{font-size:11px}
-.feed{display:grid;grid-template-rows:repeat(4,minmax(0,1fr));padding:7px}
-.feed article{display:flex;align-items:center;gap:7px;font-size:13px;border-radius:7px;padding:0 6px;line-height:1.3}
-.feed article b{color:var(--muted);min-width:24px}
-.feed .goal{background:#84633044;border:1px solid #b28a49}.goal b{color:var(--gold)!important}
-.feed .chance{background:#14465c38;border:1px solid #306f8a}.feed .chance b{color:#7eeeff!important}
-.stats{gap:16px;padding:10px;font-size:13px;color:var(--muted)}.stats>div{flex:1}.stats b{color:white}
-.statbar{background:#e65850;margin:6px 0 0}
-@media(prefers-reduced-motion:no-preference){
- .liveDot{animation:liveBlink 1.3s ease-in-out infinite}
+.live {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap) 12px;
+  height: 100dvh;
+  width: min(100%, 1200px);
+  margin: auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
 }
-@keyframes liveBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.82)}}
-@media(max-height:720px){
- .caption{height:34px}.scores{padding:4px 0}.scoreboard{padding:7px 10px}
- .statusPill{padding:7px 14px}.statusMain{font-size:13px}.statusSub{font-size:10px}
- .speedDock{left:6px;bottom:6px}
- .speedBadge{height:26px;padding:0 8px;font-size:11.5px}
- .speedMenu{left:calc(100% + 5px);padding:2px 3px;gap:2px}
- .speedMenu button{height:22px;padding:0 6px;font-size:11px}
- .feed article{font-size:12px}.feed{padding:4px}.stats{padding:8px}
+
+.scoreboard { padding: 8px 12px; text-align: center; }
+.scoreboard > .spread {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
 }
-@media(min-width:851px){
- .live{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:20px;padding:24px}
- .scoreboard{grid-column:1/-1}.scores{display:flex;justify-content:center;gap:20px;font-size:20px}.scores b{font-size:32px}
- .scores .crest{width:42px}
- .field{align-self:stretch;display:flex;flex-direction:column}.pitch2d{flex:1;min-height:0;height:100%}
- .caption{height:54px;font-size:17px}
- .speedDock{left:12px;bottom:12px}
- .speedBadge{height:32px;padding:0 12px;font-size:13px}
- .speedMenu{left:calc(100% + 8px);padding:4px;gap:4px}
- .speedMenu button{height:26px;padding:0 10px;font-size:12.5px}
- .controls{grid-area:3/1;padding:8px 10px}
- .stats{grid-area:3/2;padding:18px;font-size:15px}
- .feed{grid-area:2/2;padding:16px}.feed article{font-size:16px;line-height:1.65;border-bottom:1px solid var(--edge)}
+.clock {
+  background: var(--accent-gold);
+  color: var(--cta-ink);
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.scores {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.scoreCenter { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.scores b { font-size: 24px; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.scores .crest { width: 26px; }
+.suspensePill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-gold-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--accent-gold-strong);
+  white-space: nowrap;
+}
+.scoreboard small {
+  display: inline-block;
+  background: var(--pill-bg);
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  border: 1px solid var(--border-subtle);
+}
+
+.field { overflow: hidden; align-self: center; }
+.caption { display: flex; align-items: center; padding: 0 10px; height: 40px; gap: 10px; font-size: 13px; }
+.caption b, .chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--brand-turf-ink);
+  background: var(--brand-turf-soft);
+  border: 1px solid rgba(30, 158, 110, 0.32);
+  white-space: nowrap;
+}
+.caption .capSuspense, .caption .capGoal {
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold-strong);
+  border: 1px solid var(--border-accent);
+}
+.caption .capSave { background: rgba(22, 132, 156, 0.22); color: #7df2ff; border: 1px solid rgba(56, 141, 163, 0.55); }
+.caption .capPost { background: rgba(184, 98, 28, 0.24); color: #ffbc6e; border: 1px solid rgba(156, 97, 41, 0.6); }
+.caption .capMiss { background: rgba(67, 94, 122, 0.28); color: #cde4fb; border: 1px solid rgba(89, 123, 156, 0.5); }
+
+.pitchStage { position: relative; display: flex; flex: 1; min-height: 0; }
+.pitch2d { display: block; width: 100%; height: clamp(200px, calc(28.5dvh + 9.9px), 248px); background: #16593d; }
+.pitchStatus { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; transition: opacity 220ms ease; }
+.pitchStatus.isVisible { opacity: 1; }
+.pitchStatus.isHidden { opacity: 0; }
+.statusPill {
+  background: rgba(11, 20, 34, 0.84);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 12px;
+  padding: 9px 18px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(2, 8, 18, 0.55);
+  max-width: 88%;
+}
+.statusMain { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; color: var(--ink-1); white-space: nowrap; }
+.statusSub { display: block; margin-top: 3px; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-turf-ink); box-shadow: 0 0 8px rgba(87, 214, 163, 0.7); flex: none; }
+
+/* 触控热区 >= 36px 的倍速控制浮标与展开菜单 */
+.speedDock { position: absolute; left: 8px; bottom: 8px; z-index: 6; display: flex; align-items: center; }
+.speedBadge {
+  height: 36px;
+  min-width: 56px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(11, 20, 34, 0.86);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--ink-1);
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 4px;
+  box-shadow: 0 4px 14px rgba(2, 8, 18, 0.55);
+  white-space: nowrap;
+}
+.speedBadge.isOpen { border-color: var(--accent-gold); color: var(--accent-gold-strong); }
+.speedBadge.isPaused { border-color: var(--border-accent); color: var(--accent-gold-strong); }
+.speedBadge .speedCaret { width: 13px; height: 13px; transition: transform 160ms ease; }
+.speedBadge.isOpen .speedCaret { transform: rotate(-90deg); }
+
+.speedMenu {
+  position: absolute;
+  left: calc(100% + 6px);
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(11, 20, 34, 0.92);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 22px rgba(2, 8, 18, 0.7);
+  white-space: nowrap;
+}
+.speedMenu button {
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.speedSep { width: 1px; height: 16px; background: var(--border-subtle); margin: 0 1px; flex: none; }
+.speedMenu .speedPause { color: var(--ink-1); }
+.speedMenu .speedPause.isResume { color: var(--brand-turf-ink); }
+.speedMenu .speedSkip { color: var(--accent-gold-strong); }
+
+.shot { filter: drop-shadow(0 0 1.2px #ffd96a); }
+.stats { display: flex; align-items: center; }
+.controls { padding: 5px 8px 4px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.timeline, .statbar { height: 4px; background: var(--surface-2); margin: 5px 4px; border-radius: 4px; overflow: hidden; }
+.timeline { position: relative; overflow: visible; height: 6px; margin: 4px 6px 5px; }
+.timeline i, .statbar i { height: 100%; display: block; background: var(--accent-gold); border-radius: 4px; }
+.tMark {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--surface-bg);
+  pointer-events: none;
+}
+.tGoal { background: var(--accent-gold-strong); box-shadow: 0 0 6px rgba(232, 155, 60, 0.7); z-index: 2; }
+.tChance { background: #52e5ff; box-shadow: 0 0 5px rgba(82, 229, 255, 0.6); z-index: 1; }
+.tSuspense { background: #f3f6fa; box-shadow: 0 0 7px rgba(243, 246, 250, 0.85); z-index: 3; }
+
+.chips { display: flex; gap: 6px; align-items: center; padding: 0 4px; height: 30px; overflow-x: auto; scrollbar-width: none; }
+.chips button { flex: none; }
+.chips .chipGoal { background: var(--accent-gold-soft); color: var(--accent-gold-strong); border: 1px solid var(--border-accent); }
+.chips .chipChance { background: rgba(28, 71, 92, 0.34); color: #9ce9ff; border: 1px solid rgba(60, 120, 148, 0.55); }
+.chips .chipActive { outline: 1.5px solid var(--ink-1); filter: brightness(1.18); }
+.chips small { font-size: 11px; color: var(--ink-3); }
+
+.feed { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); padding: 7px; gap: 4px; }
+.feed article { display: flex; align-items: center; gap: 7px; font-size: 13px; border-radius: 8px; padding: 0 7px; line-height: 1.32; color: var(--ink-1); }
+.feed article b { color: var(--ink-3); min-width: 24px; font-variant-numeric: tabular-nums; }
+.feed .goal { background: var(--accent-gold-soft); border: 1px solid var(--border-accent); }
+.feed .goal b { color: var(--accent-gold-strong) !important; }
+.feed .chance { background: rgba(20, 70, 92, 0.25); border: 1px solid rgba(48, 111, 138, 0.5); }
+.feed .chance b { color: #7eeeff !important; }
+.feed .suspenseItem { background: rgba(232, 155, 60, 0.08); border: 1px dashed var(--border-accent); }
+.feed .suspenseItem b { color: var(--accent-gold-strong) !important; }
+
+.stats { gap: 16px; padding: 10px 12px; font-size: 13px; color: var(--ink-2); }
+.stats > div { flex: 1; }
+.stats b { color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.statbar { background: var(--accent-danger); margin: 6px 0 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .liveDot { animation: liveBlink 1.3s ease-in-out infinite; }
+  .tSuspense { animation: liveBlink 0.9s ease-in-out infinite; }
+}
+@keyframes liveBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+@media (max-height: 720px) {
+  .caption { height: 34px; font-size: 12px; }
+  .scores { padding: 3px 0; }
+  .scoreboard { padding: 6px 10px; }
+  .statusPill { padding: 7px 14px; }
+  .statusMain { font-size: 13px; }
+  .statusSub { font-size: 10px; }
+  .speedDock { left: 6px; bottom: 6px; }
+  .speedBadge { height: 36px; min-width: 52px; padding: 0 8px; font-size: 11.5px; }
+  .speedMenu { left: calc(100% + 4px); padding: 1px 2px; gap: 1px; }
+  .speedMenu button { height: 36px; padding: 0 6px; font-size: 11px; }
+  .feed article { font-size: 12px; }
+  .feed { padding: 4px; gap: 2px; }
+  .stats { padding: 7px 10px; }
+}
+
+@media (min-width: 851px) {
+  .live {
+    grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 18px;
+    padding: 20px 24px;
+  }
+  .scoreboard { grid-column: 1 / -1; }
+  .scores { display: flex; justify-content: center; gap: 20px; font-size: 20px; }
+  .scores b { font-size: 32px; }
+  .scores .crest { width: 40px; }
+  .field { align-self: stretch; display: flex; flex-direction: column; }
+  .pitch2d { flex: 1; min-height: 0; height: 100%; }
+  .caption { height: 50px; font-size: 15.5px; }
+  .speedDock { left: 12px; bottom: 12px; }
+  .speedBadge { height: 36px; padding: 0 12px; font-size: 13px; }
+  .speedMenu { left: calc(100% + 8px); padding: 3px; gap: 4px; }
+  .speedMenu button { height: 36px; padding: 0 10px; font-size: 12.5px; }
+  .controls { grid-area: 3 / 1; padding: 8px 10px; }
+  .stats { grid-area: 3 / 2; padding: 16px; font-size: 14.5px; }
+  .feed { grid-area: 2 / 2; padding: 14px; }
+  .feed article { font-size: 15px; line-height: 1.55; border-bottom: 1px solid var(--border-subtle); }
 }

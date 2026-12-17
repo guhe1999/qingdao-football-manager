@@ -37,6 +37,7 @@ import {
 import { commit } from '../state/gameStore'
 import { nowMs } from '../state/clock'
 import { Portrait, tint } from './Art'
+import { useMediaQuery } from './useMediaQuery'
 
 export function Modal({
   children,
@@ -77,7 +78,7 @@ export function Pager({
   label?: string
 }) {
   return (
-    <div className="pager">
+    <div className="pager tabular">
       <button disabled={!page} aria-label={'上一' + label} onClick={() => to(page - 1)}>
         <ChevronLeft />
       </button>
@@ -117,7 +118,7 @@ export function Scout({
     <div className="scouts">
       <div className="spread">
         <h2>球探引援</h2>
-        <button className="ghost codexBtn" onClick={openCodex}>
+        <button className="ghost codexBtn tabular" onClick={openCodex}>
           <BookOpen size={14} /> 图鉴 {g.unlockedRealIds.length}/{realPlayers.length}
         </button>
       </div>
@@ -134,7 +135,7 @@ export function Scout({
           return (
             <button
               key={n}
-              className={n === 1 ? 'primary' : 'secondary'}
+              className={(n === 1 ? 'primary' : 'secondary') + ' tabular'}
               disabled={quota < n || price > g.coins || locked}
               onClick={() => commit((c) => dispatchScout(c, key, n, nowMs()))}
             >
@@ -156,7 +157,7 @@ export function Scout({
                       <Info />
                     </button>
                   </h2>
-                  <p>
+                  <p className="tabular">
                     {i === 0
                       ? '免费券 × ' + g.free
                       : i === 1
@@ -171,12 +172,12 @@ export function Scout({
                   </p>
                 </div>
               </div>
-              <span className="quota">余 {quota} 抽</span>
+              <span className="quota tabular">余 {quota} 抽</span>
             </div>
             {task ? (
               <>
                 <div className="timer">
-                  <strong>{countdown(left)}</strong>
+                  <strong className="tabular">{countdown(left)}</strong>
                   <div>
                     <progress value={task.durationMs - left} max={task.durationMs} />
                     <p>
@@ -186,7 +187,7 @@ export function Scout({
                 </div>
                 {left ? (
                   <button
-                    className="speed"
+                    className="speed tabular"
                     disabled={fee > g.gems}
                     onClick={() => commit((c) => accelerateScout(c, key, nowMs()))}
                   >
@@ -214,7 +215,7 @@ export function Scout({
               </>
             ) : (
               <>
-                <p>
+                <p className="tabular">
                   {pools[key].rule} · {scoutDuration(key, 1, debut) / 1000}秒
                   {key !== 'community' && ' / ' + scoutDuration(key, 5, debut) / 1000 + '秒'}
                 </p>
@@ -227,7 +228,7 @@ export function Scout({
                   </div>
                 ) : (
                   <button
-                    className="secondary"
+                    className="secondary tabular"
                     disabled={g.gems < quotaPrices[key]}
                     onClick={() => commit((c) => buyQuota(c, key))}
                   >
@@ -244,7 +245,7 @@ export function Scout({
           <h2>{poolNames[info]} · 基础概率</h2>
           <p>{pools[info].rule}</p>
           {grades.map((grade, i) => (
-            <div className="spread" key={grade}>
+            <div className="spread tabular" key={grade}>
               <b style={{ color: colors[grade] }}>{grade}</b>
               {pools[info].odds[i]}%
             </div>
@@ -293,9 +294,9 @@ export function Scout({
 
 function Features({ p }: { p: Player }) {
   return (
-    <div className="features">
+    <div className="features tabular">
       {attributesOf(p).map((v, i) => (
-        <div key={i}>
+        <div key={attributes[i]}>
           {attributes[i]}
           <b>{v}</b>
         </div>
@@ -309,36 +310,53 @@ export function Market({ g }: { g: SaveGame }) {
     <div className="marketPage">
       <div className="spread">
         <h2>转会市场</h2>
-        <button className="ghost" disabled={g.coins < refreshCost(g)} onClick={() => commit(refresh)}>
-          <RefreshCw /> 刷新 · {refreshCost(g)} 币
+        <button
+          className="ghost tabular"
+          disabled={g.coins < refreshCost(g)}
+          onClick={() => commit(refresh)}
+        >
+          <RefreshCw size={14} /> 刷新 · {refreshCost(g)} 币
         </button>
       </div>
       <div className="market">
-        {g.market.map((p) => (
-          <article key={p.name} className="panel" style={tint(colors[p.grade])}>
-            <div className="playerHero">
-              <Portrait p={p} />
-              <div>
-                <strong>
-                  {p.grade} {p.name}
-                  {p.shirtNo ? ' #' + p.shirtNo : ''}
-                </strong>
-                <p>
-                  {positions[p.role]} · OVR {ovr(p)}
-                  {p.clubTag ? ' · ' + p.clubTag : ''}
-                </p>
+        {g.market.map((p) => {
+          const owned = g.roster.some((x) => x.name === p.name)
+          const price = asking(p)
+          const shortBy = Math.max(0, price - g.coins)
+          const cantBuy = owned || shortBy > 0
+          return (
+            <article key={p.name} className="panel" style={tint(colors[p.grade])}>
+              <div className="playerHero">
+                <Portrait p={p} />
+                <div>
+                  <strong>
+                    {p.grade} {p.name}
+                    {p.shirtNo ? ' #' + p.shirtNo : ''}
+                  </strong>
+                  <div className="marketMetaRow">
+                    <span className="tabular">
+                      {positions[p.role]} · <span className="ovrPrefix">OVR </span>
+                      {ovr(p)}
+                    </span>
+                    {p.clubTag && <span className="clubBadge">{p.clubTag}</span>}
+                  </div>
+                </div>
               </div>
-            </div>
-            <Features p={p} />
-            <button
-              className="primary"
-              disabled={g.coins < asking(p) || g.roster.some((x) => x.name === p.name)}
-              onClick={() => commit((c) => sign(c, p))}
-            >
-              签约 · {asking(p).toLocaleString()} 币
-            </button>
-          </article>
-        ))}
+              <Features p={p} />
+              <button
+                className={(cantBuy ? 'btnDisabled' : 'primary') + ' tabular'}
+                disabled={cantBuy}
+                onClick={() => commit((c) => sign(c, p))}
+              >
+                {owned
+                  ? '已在阵中'
+                  : shortBy > 0
+                    ? `还差 ${shortBy.toLocaleString()} 币`
+                    : `签约 · ${price.toLocaleString()} 币`}
+              </button>
+            </article>
+          )
+        })}
       </div>
       <p>每轮免费更新 6 人 · 手动刷新每次涨价 300 币，上限 1,500 币</p>
     </div>
@@ -347,15 +365,13 @@ export function Market({ g }: { g: SaveGame }) {
 
 const orderedGrades: Grade[] = ['UR', 'SSR', 'SR', 'R', 'N']
 
-function PlayerDetailModal({
+function PlayerDetailBody({
   g,
   idx,
-  close,
   onReleased,
 }: {
   g: SaveGame
   idx: number
-  close: () => void
   onReleased: () => void
 }) {
   const [flash, setFlash] = useState(0)
@@ -367,10 +383,7 @@ function PlayerDetailModal({
   const maxAttr = Math.max(120, ...attrs)
 
   return (
-    <Modal className="playerModal" close={close}>
-      <div className="playerModalTop">
-        <h3>球员详情与养成</h3>
-      </div>
+    <>
       <div
         key={`hero-${p.level}-${p.stars}-${flash}`}
         className={'playerModalHero' + (flash ? ' flash' : '')}
@@ -379,7 +392,10 @@ function PlayerDetailModal({
         <Portrait p={p} />
         <div className="playerModalTitle">
           <div className="playerModalName">
-            <span className="gradeTag" style={{ color: colors[p.grade], borderColor: colors[p.grade] }}>
+            <span
+              className="gradeTag"
+              style={{ color: colors[p.grade], borderColor: colors[p.grade] }}
+            >
               {p.grade}
             </span>
             <h2>
@@ -387,10 +403,10 @@ function PlayerDetailModal({
               {p.shirtNo ? ` #${p.shirtNo}` : ''}
             </h2>
           </div>
-          <div className="playerModalMeta">
+          <div className="playerModalMeta tabular">
             <span>{idx < 11 ? '首发' : '替补'}</span>
             <span>{positions[p.role]}</span>
-            <b className="gold tabular">OVR {ovr(p)}</b>
+            <b className="gold">OVR {ovr(p)}</b>
             <span>Lv.{p.level}</span>
             <span className="gold">{'★'.repeat(p.stars)}</span>
           </div>
@@ -417,7 +433,7 @@ function PlayerDetailModal({
         ))}
       </div>
 
-      <div className="playerModalRes">
+      <div className="playerModalRes tabular">
         <span>金币 {g.coins.toLocaleString()}</span>
         <span>突破徽章 {g.badges}</span>
       </div>
@@ -425,7 +441,7 @@ function PlayerDetailModal({
       <div className="actions playerModalActions">
         <button
           type="button"
-          className="primary"
+          className="primary tabular"
           disabled={p.level === 30 || g.coins < cost(p)}
           onClick={() => {
             audio.sound('level')
@@ -438,7 +454,7 @@ function PlayerDetailModal({
         </button>
         <button
           type="button"
-          className="secondary"
+          className="secondary tabular"
           disabled={p.stars === 5 || g.coins < fee.coins || g.badges < fee.badges}
           onClick={() => {
             audio.sound('star')
@@ -453,7 +469,7 @@ function PlayerDetailModal({
 
       {confirmRelease ? (
         <div className="releaseConfirm">
-          <p>
+          <p className="tabular">
             确认解雇 {p.name}？返还身价与 80% 升级经费共 <b>{refund(p)} 币</b>（升星不退）。
           </p>
           <div className="actions">
@@ -475,14 +491,14 @@ function PlayerDetailModal({
       ) : (
         <button
           type="button"
-          className="ghost releaseBtn"
+          className="ghost releaseBtn tabular"
           disabled={idx < 11}
           onClick={() => setConfirmRelease(true)}
         >
           {idx < 11 ? '首发阵容保护 · 不可解雇' : '解雇球员 · 返还 +' + refund(p) + ' 币'}
         </button>
       )}
-    </Modal>
+    </>
   )
 }
 
@@ -493,11 +509,12 @@ export function Academy({
   g: SaveGame
   initialModal?: number | null
 }) {
+  const isDesktop = useMediaQuery('(min-width: 851px)')
   const [roleFilter, setRoleFilter] = useState<'' | Role>('')
   const [gradeFilter, setGradeFilter] = useState<'' | Grade>('')
   const [filterOpen, setFilterOpen] = useState(false)
   const [page, to] = useState(initialModal !== null ? Math.floor(initialModal / 8) : 0)
-  const [modalIdx, setModalIdx] = useState<number | null>(initialModal)
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(initialModal)
 
   const list = g.roster
     .map((p, i) => ({ p, i }))
@@ -505,74 +522,114 @@ export function Academy({
   const totalPages = Math.max(1, Math.ceil(list.length / 8))
   const safePage = Math.min(page, totalPages - 1)
 
+  const effectiveDesktopIdx =
+    selectedIdx !== null && list.some(({ i }) => i === selectedIdx)
+      ? selectedIdx
+      : (list[0]?.i ?? null)
+
   const filterLabel =
     !roleFilter && !gradeFilter
       ? '全部'
       : [roleFilter ? positions[roleFilter] : '', gradeFilter].filter(Boolean).join('·')
 
+  const resetFilters = () => {
+    setRoleFilter('')
+    setGradeFilter('')
+    to(0)
+  }
+
   return (
     <div className="academy">
-      <div className="spread academyHead">
-        <div className="academyCount">
-          <strong>一线队 {g.roster.length} 人</strong>
-          {(roleFilter || gradeFilter) && <small>符合 {list.length} 人</small>}
-        </div>
-        <button
-          type="button"
-          className={'ghost filterBtn' + (roleFilter || gradeFilter ? ' activeFilter' : '')}
-          onClick={() => setFilterOpen(true)}
-        >
-          <Filter size={13} />
-          <span>筛选: {filterLabel}</span>
-          <ChevronDown size={13} />
-        </button>
-      </div>
-
-      {list.length ? (
-        <div className="roster">
-          {list.slice(safePage * 8, safePage * 8 + 8).map(({ p: q, i }) => (
+      <div className="academySplit">
+        <div className="academyListCol">
+          <div className="spread academyHead">
+            <div className="academyCount tabular">
+              <strong>一线队 {g.roster.length} 人</strong>
+              {(roleFilter || gradeFilter) && <small>符合 {list.length} 人</small>}
+            </div>
             <button
               type="button"
-              className="panel rosterCard"
-              style={tint(colors[q.grade])}
-              key={q.name + '-' + i}
-              onClick={() => setModalIdx(i)}
+              className={'ghost filterBtn' + (roleFilter || gradeFilter ? ' activeFilter' : '')}
+              onClick={() => setFilterOpen(true)}
             >
-              <Portrait p={q} />
-              <div className="rosterInfo">
-                <strong>
-                  {q.grade} {q.name}
-                  {q.shirtNo ? ` #${q.shirtNo}` : ''}
-                </strong>
-                <p>
-                  {i < 11 ? '首发' : '替补'}·{positions[q.role]} · OVR {ovr(q)}
-                </p>
-                <small>
-                  Lv.{q.level} <span className="gold">{'★'.repeat(q.stars)}</span>
-                  {q.clubTag ? ` · ${q.clubTag}` : ''}
-                </small>
-              </div>
+              <Filter size={13} />
+              <span>筛选: {filterLabel}</span>
+              <ChevronDown size={13} />
             </button>
-          ))}
-        </div>
-      ) : (
-        <div className="panel rosterEmpty">
-          <p>当前筛选条件下暂无球员</p>
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => {
-              setRoleFilter('')
-              setGradeFilter('')
-              to(0)
-            }}
-          >
-            重置筛选
-          </button>
-        </div>
-      )}
+          </div>
 
-      <Pager page={safePage} count={totalPages} to={to} />
+          {list.length ? (
+            <div className="roster">
+              {list.slice(safePage * 8, safePage * 8 + 8).map(({ p: q, i }) => {
+                const active = isDesktop && effectiveDesktopIdx === i
+                return (
+                  <button
+                    type="button"
+                    className={'panel rosterCard' + (active ? ' isSelected' : '')}
+                    style={tint(colors[q.grade])}
+                    key={q.name + '-' + i}
+                    onClick={() => setSelectedIdx(i)}
+                  >
+                    <Portrait p={q} />
+                    <div className="rosterInfo">
+                      <strong>
+                        {q.grade} {q.name}
+                        {q.shirtNo ? ` #${q.shirtNo}` : ''}
+                      </strong>
+                      <p className="tabular">
+                        {i < 11 ? '首发' : '替补'}·{positions[q.role]} · OVR {ovr(q)}
+                      </p>
+                      <small className="tabular">
+                        Lv.{q.level} <span className="gold">{'★'.repeat(q.stars)}</span>
+                        {q.clubTag ? ` · ${q.clubTag}` : ''}
+                      </small>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="panel rosterEmpty">
+              <p>当前筛选条件下暂无球员</p>
+              <button type="button" className="ghost" onClick={resetFilters}>
+                重置筛选
+              </button>
+            </div>
+          )}
+
+          <Pager page={safePage} count={totalPages} to={to} />
+        </div>
+
+        {isDesktop && (
+          <aside className="panel playerDetailPane" aria-label="球员养成面板">
+            <div className="detailPaneHead">
+              <h3>常驻球员养成面板</h3>
+              <small className="tabular">
+                金币 {g.coins.toLocaleString()} · 徽章 {g.badges}
+              </small>
+            </div>
+            {effectiveDesktopIdx !== null && g.roster[effectiveDesktopIdx] ? (
+              <PlayerDetailBody
+                key={effectiveDesktopIdx}
+                g={g}
+                idx={effectiveDesktopIdx}
+                onReleased={() => {
+                  setSelectedIdx(null)
+                  to(0)
+                }}
+              />
+            ) : (
+              <div className="emptyState">
+                <strong>暂无可查看的球员</strong>
+                <p>当前筛选条件未命中球员，点击下方按钮恢复全部一线队名单。</p>
+                <button type="button" className="ghost" onClick={resetFilters}>
+                  重置筛选
+                </button>
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
 
       {filterOpen && (
         <Modal className="filterModal" close={() => setFilterOpen(false)}>
@@ -625,15 +682,7 @@ export function Academy({
             </div>
           </div>
           <div className="actions">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setRoleFilter('')
-                setGradeFilter('')
-                to(0)
-              }}
-            >
+            <button type="button" className="secondary" onClick={resetFilters}>
               重置
             </button>
             <button type="button" className="primary" onClick={() => setFilterOpen(false)}>
@@ -643,16 +692,21 @@ export function Academy({
         </Modal>
       )}
 
-      {modalIdx !== null && g.roster[modalIdx] && (
-        <PlayerDetailModal
-          g={g}
-          idx={modalIdx}
-          close={() => setModalIdx(null)}
-          onReleased={() => {
-            setModalIdx(null)
-            to(0)
-          }}
-        />
+      {!isDesktop && selectedIdx !== null && g.roster[selectedIdx] && (
+        <Modal className="playerModal" close={() => setSelectedIdx(null)}>
+          <div className="playerModalTop">
+            <h3>球员详情与养成</h3>
+          </div>
+          <PlayerDetailBody
+            key={selectedIdx}
+            g={g}
+            idx={selectedIdx}
+            onReleased={() => {
+              setSelectedIdx(null)
+              to(0)
+            }}
+          />
+        </Modal>
       )}
     </div>
   )

@@ -1,5 +1,13 @@
 import type { Grade, Role, Formation, Style, Pool } from '../types'
-import { realClubs, arenaClubs, districtCards, chronicleCards, realClubByName } from './realClubs'
+import {
+  realClubs,
+  arenaClubs,
+  districtCards,
+  districtMeta,
+  districtDefaultColors,
+  chronicleCards,
+  realClubByName,
+} from './realClubs'
 import { realPlayers, realPlayerById, realPlayerByName, realPlayersByGrade } from './realPlayers'
 import {
   qdStarts,
@@ -16,6 +24,8 @@ export {
   realClubByName,
   arenaClubs,
   districtCards,
+  districtMeta,
+  districtDefaultColors,
   chronicleCards,
   realPlayers,
   realPlayerById,
@@ -86,7 +96,7 @@ export const clubs: [number, string, number][] = realClubs.map((c) => [c.distric
 
 export const roles: Role[] = ['ATK', 'MID', 'DEF', 'GK']
 export const positions: Record<Role, string> = { ATK: '前锋', MID: '中场', DEF: '后卫', GK: '门将' }
-export const attributes = ['SHO', 'PAS', 'TAC', 'GKP']
+export const attributes = ['射门', '传球', '防守', '门将']
 export const formations: Formation[] = ['4-4-2', '4-3-3', '4-2-3-1', '3-5-2', '5-3-2', '4-5-1']
 export const styles: Style[] = ['传控渗透', '防守反击', '边路快攻']
 export const grades: Grade[] = ['N', 'R', 'SR', 'SSR', 'UR']

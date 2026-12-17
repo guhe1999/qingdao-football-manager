@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { CSSProperties, PointerEventHandler } from 'react'
-import type { Club, Player } from '../types'
+import type { Club, Player, StadiumSilhouetteKind } from '../types'
 import { colors, positions } from '../data'
 import { formatPitchName } from '../engine/matchFlavor'
 import { ovr } from '../engine/rating'
@@ -224,6 +224,196 @@ export function FieldLines() {
         <circle cx="350" cy="68" r="3" />
         <circle cx="350" cy="462" r="3" />
       </g>
+    </svg>
+  )
+}
+
+export function StadiumSilhouette({
+  kind,
+  accent = '#e89b3c',
+}: {
+  kind: StadiumSilhouetteKind
+  accent?: string
+}) {
+  if (kind === 'qingchun') {
+    return (
+      <svg viewBox="0 0 360 150" fill="none" aria-hidden="true">
+        <path
+          d="M24 118 Q95 56 180 62 Q265 56 336 118"
+          stroke={accent}
+          strokeWidth="2.4"
+          fill="rgba(255,255,255,.04)"
+        />
+        <path
+          d="M44 118 Q110 72 180 76 Q250 72 316 118"
+          stroke="rgba(255,255,255,.34)"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M12 126 Q90 118 180 126 Q270 134 348 126"
+          stroke={accent}
+          strokeOpacity=".55"
+          strokeWidth="1.5"
+        />
+        <rect
+          x="76"
+          y="102"
+          width="208"
+          height="16"
+          rx="3"
+          fill="rgba(30,158,110,.32)"
+          stroke="rgba(255,255,255,.28)"
+        />
+        <line x1="180" y1="102" x2="180" y2="118" stroke="rgba(255,255,255,.4)" />
+        <circle cx="96" cy="40" r="3" fill={accent} />
+        <circle cx="264" cy="40" r="3" fill={accent} />
+        <line x1="96" y1="43" x2="96" y2="78" stroke="rgba(255,255,255,.35)" strokeWidth="1.5" />
+        <line x1="264" y1="43" x2="264" y2="78" stroke="rgba(255,255,255,.35)" strokeWidth="1.5" />
+      </svg>
+    )
+  }
+  if (kind === 'diamond') {
+    return (
+      <svg viewBox="0 0 360 150" fill="none" aria-hidden="true">
+        <polygon
+          points="180,34 316,96 290,118 70,118 44,96"
+          stroke={accent}
+          strokeWidth="2.2"
+          fill="rgba(255,255,255,.04)"
+        />
+        <polyline
+          points="180,34 118,118 180,76 242,118 180,34"
+          stroke="rgba(255,255,255,.32)"
+          strokeWidth="1.2"
+        />
+        <rect
+          x="86"
+          y="104"
+          width="188"
+          height="14"
+          rx="2"
+          fill="rgba(30,158,110,.34)"
+          stroke="rgba(255,255,255,.26)"
+        />
+        <path
+          d="M16 128 Q180 120 344 128"
+          stroke={accent}
+          strokeOpacity=".5"
+          strokeWidth="1.4"
+        />
+      </svg>
+    )
+  }
+  if (kind === 'modern') {
+    return (
+      <svg viewBox="0 0 360 150" fill="none" aria-hidden="true">
+        <path
+          d="M30 116 L54 68 Q180 42 306 68 L330 116 Z"
+          stroke={accent}
+          strokeWidth="2.2"
+          fill="rgba(255,255,255,.04)"
+        />
+        <path
+          d="M58 116 Q180 62 302 116"
+          stroke="rgba(255,255,255,.32)"
+          strokeWidth="1.3"
+        />
+        <rect
+          x="84"
+          y="101"
+          width="192"
+          height="15"
+          rx="2"
+          fill="rgba(30,158,110,.35)"
+          stroke="rgba(255,255,255,.28)"
+        />
+        <line x1="180" y1="101" x2="180" y2="116" stroke="rgba(255,255,255,.42)" />
+        <path
+          d="M22 128 Q100 122 180 128 T338 128"
+          stroke={accent}
+          strokeOpacity=".52"
+          strokeWidth="1.4"
+        />
+      </svg>
+    )
+  }
+  if (kind === 'park') {
+    return (
+      <svg viewBox="0 0 360 150" fill="none" aria-hidden="true">
+        <path
+          d="M26 116 Q96 86 180 90 Q264 86 334 116"
+          stroke={accent}
+          strokeWidth="2.1"
+          fill="rgba(255,255,255,.03)"
+        />
+        <line x1="70" y1="36" x2="76" y2="116" stroke="rgba(255,255,255,.35)" strokeWidth="1.6" />
+        <line x1="290" y1="36" x2="284" y2="116" stroke="rgba(255,255,255,.35)" strokeWidth="1.6" />
+        <rect x="62" y="30" width="16" height="7" rx="2" fill={accent} />
+        <rect x="282" y="30" width="16" height="7" rx="2" fill={accent} />
+        <rect
+          x="88"
+          y="100"
+          width="184"
+          height="16"
+          rx="2"
+          fill="rgba(30,158,110,.36)"
+          stroke="rgba(255,255,255,.28)"
+        />
+        <line x1="180" y1="100" x2="180" y2="116" stroke="rgba(255,255,255,.45)" />
+        <path
+          d="M20 128 Q180 121 340 128"
+          stroke={accent}
+          strokeOpacity=".48"
+          strokeWidth="1.4"
+        />
+      </svg>
+    )
+  }
+  // tiantai & bowl heritage arch + floodlight towers + bay waves
+  return (
+    <svg viewBox="0 0 360 150" fill="none" aria-hidden="true">
+      <line x1="56" y1="26" x2="64" y2="116" stroke="rgba(255,255,255,.38)" strokeWidth="1.8" />
+      <line x1="304" y1="26" x2="296" y2="116" stroke="rgba(255,255,255,.38)" strokeWidth="1.8" />
+      <rect x="46" y="20" width="20" height="8" rx="2" fill={accent} />
+      <rect x="294" y="20" width="20" height="8" rx="2" fill={accent} />
+      <path
+        d="M56 28 L128 104 M304 28 L232 104"
+        stroke={accent}
+        strokeOpacity=".16"
+        strokeWidth="12"
+      />
+      <path
+        d="M40 116 C64 76, 112 64, 180 64 C248 64, 296 76, 320 116 Z"
+        stroke={accent}
+        strokeWidth="2.2"
+        fill="rgba(255,255,255,.04)"
+      />
+      <path
+        d="M72 116 C92 86, 130 78, 180 78 C230 78, 268 86, 288 116"
+        stroke="rgba(255,255,255,.32)"
+        strokeWidth="1.3"
+      />
+      <rect
+        x="88"
+        y="100"
+        width="184"
+        height="16"
+        rx="2"
+        fill="rgba(30,158,110,.36)"
+        stroke="rgba(255,255,255,.3)"
+      />
+      <line x1="180" y1="100" x2="180" y2="116" stroke="rgba(255,255,255,.45)" />
+      <path
+        d="M18 128 Q96 121 180 128 T342 128"
+        stroke={accent}
+        strokeOpacity=".55"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M36 137 Q110 132 180 137 T324 137"
+        stroke="rgba(255,255,255,.22)"
+        strokeWidth="1.1"
+      />
     </svg>
   )
 }

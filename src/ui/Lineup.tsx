@@ -89,8 +89,8 @@ function MiniPitch({ formation }: { formation: Formation }) {
             cx={x}
             cy={y}
             r={isGk ? 3.3 : 3.05}
-            fill={isGk ? '#ffcf6e' : '#6ff5cf'}
-            stroke="#072217"
+            fill={isGk ? '#e89b3c' : '#f3f6fa'}
+            stroke="#0b1422"
             strokeWidth="1"
           />
         ))
@@ -459,7 +459,7 @@ export function Lineup({ g, develop }: { g: SaveGame; develop: (i: number) => vo
               style={{ width: line.length === 3 ? '76%' : line.length === 2 ? '58%' : '100%' }}
             >
               {line.map((_, k) => (
-                <div key={k} className={i === 0 && line.length === 3 && k !== 1 ? 'wing' : ''}>
+                <div key={k}>
                   {card(k + lines.slice(0, i).flat().length)}
                 </div>
               ))}
@@ -468,13 +468,13 @@ export function Lineup({ g, develop }: { g: SaveGame; develop: (i: number) => vo
         </div>
 
         <div className="benchHead">
-          <b>
-            <ArrowRightLeft size={15} /> 替补 {g.roster.length - 11}
+          <b className="tabular">
+            <ArrowRightLeft size={15} /> 替补 {g.roster.length - 11} 人
           </b>
           <span>
             {p
-              ? `${p.name} · ${positions[p.role]} · 点人交换`
-              : '拖拽或点击换人 · 本职100% / 相邻85% / 跨线55%'}
+              ? `${p.name} · ${positions[p.role]} · 点人互换`
+              : '上拉换首发 · 左右滑看全部 · 本职100% / 相邻85% / 跨线55%'}
           </span>
           {selected !== null && (
             <button type="button" className="ghost" onClick={() => develop(selected)}>
@@ -483,8 +483,11 @@ export function Lineup({ g, develop }: { g: SaveGame; develop: (i: number) => vo
           )}
         </div>
 
-        <div className="bench" ref={benchRef}>
-          {g.roster.slice(11).map((_, i) => card(11 + i))}
+        <div className="benchWrap">
+          <div className="bench" ref={benchRef}>
+            {g.roster.slice(11).map((_, i) => card(11 + i))}
+          </div>
+          <div className="benchFade" aria-hidden="true" />
         </div>
       </div>
 

@@ -96,7 +96,7 @@ describe('V0.3.1 精彩进攻回合 HighlightClip 引擎与存档契约', () => 
     expect(avg).toBeLessThanOrEqual(6.5)
   })
 
-  it('replayFrame 在 0.70 前保留悬念，在 0.70..1.00 分别呈现 goal/save/post/miss 四种收尾轨迹', () => {
+  it('replayFrame 在 0.72 前保留悬念，在 0.72..1.00 分别呈现 goal/save/post/miss 四种收尾轨迹', () => {
     const base = {
       attackSide: 0 as const,
       template: 'through_one_on_one' as const,
@@ -107,12 +107,12 @@ describe('V0.3.1 精彩进攻回合 HighlightClip 引擎与存档契约', () => 
 
     for (const outcome of ['goal', 'save', 'post', 'miss'] as const) {
       const clip = { ...base, outcome }
-      const pre = replay.replayFrame(clip, 1800) // progress = 0.5625 < 0.70
+      const pre = replay.replayFrame(clip, 1800) // progress = 0.5625 < 0.72
       expect(pre.reveal).toBe(0)
       expect(pre.shake).toBe(0)
       expect(pre.deflectArc).toBe('')
 
-      const post = replay.replayFrame(clip, 2720) // progress = 0.85 >= 0.70
+      const post = replay.replayFrame(clip, 2720) // progress = 0.85 >= 0.72
       expect(post.reveal).toBeGreaterThan(0)
       if (outcome === 'goal') {
         expect(post.ball).toEqual(replay.templates[clip.template].end)

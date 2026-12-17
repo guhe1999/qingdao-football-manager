@@ -128,7 +128,7 @@ export const templates: Record<
 
 export const clamp = (n: number) => Math.max(0, Math.min(1, n))
 export const replayLength = 3200
-export const revealAt = 0.7
+export const revealAt = 0.72
 
 export function replayFrame(clip: GoalClip | HighlightClip, elapsed: number) {
   const outcome: HighlightOutcome = 'outcome' in clip ? clip.outcome : 'goal'

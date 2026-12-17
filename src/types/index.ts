@@ -49,6 +49,17 @@ export interface ChronicleCard {
   subtitle: string
   body: string
 }
+export type StadiumSilhouetteKind = 'tiantai' | 'qingchun' | 'diamond' | 'modern' | 'bowl' | 'park'
+export interface DistrictMeta {
+  name: string
+  stadium: string
+  coords: string
+  built: string
+  landmark: string
+  presetName: string
+  colors: [string, string]
+  silhouette: StadiumSilhouetteKind
+}
 export interface Club {
   name: string
   district: string

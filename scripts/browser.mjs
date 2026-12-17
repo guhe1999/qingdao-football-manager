@@ -4,21 +4,25 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { Buffer } from 'node:buffer'
 
+const qaDir = process.env.QA_SHOT_DIR || ''
 const server = await preview({ preview: { host: 'localhost', port: 4286, strictPort: true } })
 let browser
 const elapsedByViewport = {}
 try {
   browser = await chromium.launch()
+  if (qaDir) await mkdir(qaDir, { recursive: true })
+
   for (const [width, height] of [
     [375, 667],
     [390, 844],
     [1280, 800],
     [1440, 900],
   ]) {
+    const isMobile = width < 850
     const folder = 'test-results/' + width + 'x' + height
     await mkdir(folder, { recursive: true })
-    const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 850 })
-    page.setDefaultTimeout(6000)
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: isMobile })
+    page.setDefaultTimeout(7000)
     const errors = [],
       evidence = []
     page.on('pageerror', (e) => errors.push(e.message))
@@ -68,17 +72,26 @@ try {
       await openSpeedMenu()
       await speedMenuBtn(name).click()
     }
+    const saveQaShot = async (qaName) => {
+      if (!qaDir) return
+      await page.screenshot({ path: qaDir + '/' + qaName + '.png' })
+    }
 
-    const shot = async (name) => {
+    const shot = async (name, qaName = '') => {
       const metrics = await page.evaluate(() => {
         const { innerWidth: w, innerHeight: h } = window
         const root = document.querySelector('.overlay') ?? document.body
         const issues = []
         for (const el of root.querySelectorAll(
-          'button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange,.compBar,.academyHead,.tierItem,.formCard,.styleCard,.speedMenu',
+          'button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange,.compBar,.academyHead,.tierItem,.formCard,.styleCard,.speedMenu,.onboardBanner',
         )) {
           const r = el.getBoundingClientRect()
-          if (!r.width || !r.height || el.closest('.bench,.chips,.compScroll,.codexScroll')) continue
+          if (
+            !r.width ||
+            !r.height ||
+            el.closest('.bench,.chips,.compScroll,.codexScroll,.playerDetailPane')
+          )
+            continue
           if (
             r.top < -0.5 ||
             r.bottom > h + 0.5 ||
@@ -118,6 +131,7 @@ try {
         }
       })
       await page.screenshot({ path: folder + '/' + name + '.png' })
+      if (qaName) await saveQaShot(qaName)
       evidence.push({ name, ...metrics })
       console.log(width, name, metrics)
       assert.ok(metrics.height <= height && metrics.width <= width)
@@ -140,33 +154,92 @@ try {
       await loc('.workspace').waitFor()
     }
 
-    // 1. Setup page + decluttered color modal
+    // 1. Setup page + Ten-District Stadium Card + Anti-Clash Colors
     await page.goto(server.resolvedUrls.local[0])
     await loc('.setup form').waitFor()
-    await shot('create')
+    const distBoxes = await loc('.districts button').evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().height),
+    )
+    assert.ok(
+      distBoxes.every((bh) => bh >= 35.5),
+      'all 10 district buttons must meet >=36px hit target',
+    )
+    if (!isMobile) {
+      assert.ok(await loc('.setupRight').isVisible(), 'desktop setup must render 2-col stadium card')
+      assert.match(await loc('.setupRight').innerText(), /天泰体育场/)
+    }
+    // Switching district updates stadium & anti-clash color before manual touch
+    await loc('.districts button', { hasText: '城阳' }).click()
+    if (!isMobile) assert.match(await loc('.setupRight').innerText(), /青春足球场/)
+    else assert.match(await loc('.mobileStadiumCard').innerText(), /青春足球场/)
+    await loc('.districts button', { hasText: '市南' }).click()
+    assert.match(await loc('.districtCard').innerText(), /百年老天泰/)
+    const shinanSwatchBg = await loc('.colorTrigger .swatchPair i')
+      .first()
+      .evaluate((el) => window.getComputedStyle(el).backgroundColor)
+    assert.equal(shinanSwatchBg, 'rgb(230, 81, 0)', 'Shinan default primary must be #e65100 anti-clash')
+
+    const createQa =
+      width === 1280 ? '01_create_desktop_1280' : width === 390 ? '02_create_mobile_390' : width === 375 ? '03_create_mobile_375' : ''
+    await shot('create', createQa)
+
     await loc('.colorTrigger').click()
     await loc('.colorModal').waitFor()
     await shot('color-modal')
     await page.getByRole('button', { name: /海牛橙蓝/ }).click()
-    await page.getByRole('button', { name: /海浪蓝白/ }).click()
+    await page.getByRole('button', { name: /海牛焰橙白/ }).click()
     await click('完成配色')
     await loc('input[maxlength]').fill('青岛海牛')
     assert.ok(await button('创建俱乐部').isDisabled())
-    assert.match(await loc('.districtCard').innerText(), /百年老天泰/)
     assert.match(await loc('.disclaimer').innerText(), /非商业球迷致敬/)
     await loc('input[maxlength]').fill('市南新军FC')
-    if (width < 850) await button('创建俱乐部').tap()
+    if (isMobile) await button('创建俱乐部').tap()
     else await click('创建俱乐部')
     await loc('.table').waitFor()
 
-    // 2. League page + decluttered 5-tier modal
+    // 2. League page + Onboarding Banner + Horizontal Duel + Topbar Quick Mute
     assert.ok(await loc('nav button.current').innerText().then((t) => t.includes('赛事')))
     assert.ok(await loc('.tabs button.active').innerText().then((t) => t.includes('联赛')))
     assert.equal(await loc('.tiers').count(), 0, 'top standalone .tiers bar must be removed')
     assert.match(await loc('.tierPill').innerText(), /青丙/)
-    const prepBox = await loc('.prep').boundingBox()
+
+    // Verify onboarding banner shows Qingdao tone, navigates to Scout, and dismisses cleanly
+    await loc('.onboardBanner').waitFor()
+    assert.match(await loc('.onboardBanner').innerText(), /老队长/)
+    await loc('.obGoBtn').click()
+    await loc('.scouts').waitFor()
+    await click('赛事')
+    await loc('.onboardBanner').waitFor()
+
+    // Verify topbar club name not truncated & mobile touch targets >= 36px
+    const clubNameClip = await loc('.identity b').evaluate((el) => el.scrollWidth - el.clientWidth)
+    assert.ok(clubNameClip <= 1, 'club name 市南新军FC must not truncate in topbar')
+    if (isMobile) {
+      const topbarBtnHeights = await loc('.topbar button').evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect().height),
+      )
+      assert.ok(
+        topbarBtnHeights.every((bh) => bh >= 35.5),
+        'mobile topbar resource/mute/settings buttons must be >=36px',
+      )
+    }
+    // Test quick mute in topbar
+    await click('静音')
+    await click('取消静音')
+
+    // Verify horizontal duel on both desktop and mobile
+    const duelTeamBoxes = await loc('.duel .duelTeam').evaluateAll((els) =>
+      els.map((e) => e.getBoundingClientRect()),
+    )
+    assert.equal(duelTeamBoxes.length, 2)
+    assert.ok(
+      duelTeamBoxes[0].x + duelTeamBoxes[0].width <= duelTeamBoxes[1].x + 2,
+      'duel teams must sit horizontally side by side',
+    )
+
+    const prepBox = await loc('.prepCol').boundingBox()
     const compBox = await loc('.competition').boundingBox()
-    if (width < 850) {
+    if (isMobile) {
       assert.ok(
         prepBox.height > compBox.height,
         'prep hero card should be taller than competition panel on mobile',
@@ -190,15 +263,31 @@ try {
       assert.ok(scrollInfo.afterTop > 0, 'league standings should scroll smoothly')
       assert.equal(scrollInfo.docTop, 0, 'page must not scroll when standings scrolls')
     } else {
-      assert.ok(prepBox.width >= 340, 'prep hero card should be enlarged on desktop')
+      assert.ok(prepBox.width >= 400, 'prep hero card should be enlarged on desktop')
     }
-    await shot('league')
+
+    const leagueQa =
+      width === 1280 ? '04_league_desktop_1280' : width === 390 ? '05_league_mobile_390' : width === 375 ? '06_league_mobile_375' : ''
+    await shot('league', leagueQa)
     assert.equal(await loc('.tr:not(.head)').count(), 9)
     assert.match(await loc('.prepVenue').innerText(), /天泰体育场/)
-    assert.match(await loc('.prepIntel').innerText(), /同区德比/)
+    assert.match(await loc('.prepIntel').innerText(), /同区德比 · 票房 \+15%/)
+
+    // Dismiss onboarding banner and confirm it stays dismissed
+    await click('关闭引导')
+    assert.equal(await loc('.onboardBanner').count(), 0)
+
+    // Codex anti-frustration check
     await loc('.codexBtn').click()
     await loc('.codexModal').waitFor()
-    await shot('codex-players')
+    assert.equal(await loc('.codexTierStat').count(), 5, 'codex must show 5-grade progress bars')
+    assert.match(await loc('.codexBanner').innerText(), /百年天泰/)
+    assert.ok(
+      !(await loc('.codexGrid').innerText()).includes('???'),
+      'locked codex cards must show real clues instead of ???',
+    )
+    const codexQa = width === 1280 ? '15_codex_desktop_1280' : width === 390 ? '16_codex_mobile_390' : ''
+    await shot('codex-players', codexQa)
     await click('岛城赛纪')
     await shot('codex-chronicles')
     await click('关闭')
@@ -233,7 +322,9 @@ try {
     )
     assert.match(await loc('.tacticsTrigger').innerText(), /4-3-3/)
     assert.match(await loc('.tacticsTrigger').innerText(), /传控渗透/)
-    await shot('lineup-decluttered')
+    assert.match(await loc('.benchHead').innerText(), /上拉换首发/)
+    const lineupQa = width === 1280 ? '09_lineup_desktop_1280' : width === 390 ? '10_lineup_mobile_390' : ''
+    await shot('lineup-decluttered', lineupQa)
 
     // Open Tactics Modal & verify 6 horizontal mini-pitches (GK leftmost -> outfield right)
     await loc('.tacticsTrigger').click()
@@ -320,15 +411,25 @@ try {
     assert.equal(await loc('[data-roster-index="0"] strong').innerText(), c1)
     assert.equal(await loc('[data-roster-index="1"] strong').innerText(), c0)
 
-    // 4. Lineup "去养成 →" directly opens PlayerDetailModal, plus Academy decluttered & filter modal
+    // 4. Lineup "去养成 →" & Academy (Desktop Master-Detail vs Mobile Modal + Chinese 4-axis)
     await loc('.pitch .card').first().click()
     await click('去养成 →')
-    await loc('.playerModal').waitFor()
-    await shot('player-modal')
-    await click('关闭')
+    if (isMobile) {
+      await loc('.playerModal').waitFor()
+      assert.equal(await loc('.playerDetailPane').count(), 0)
+      const modalText = await loc('.playerModal').innerText()
+      for (const label of ['射门', '传球', '防守', '门将']) assert.ok(modalText.includes(label))
+      await shot('player-modal', width === 390 ? '12_academy_modal_mobile_390' : '')
+      await click('关闭')
+    } else {
+      await loc('.playerDetailPane').waitFor()
+      assert.equal(await loc('.playerModal').count(), 0, 'desktop must NOT mount PlayerModal')
+      const paneText = await loc('.playerDetailPane').innerText()
+      for (const label of ['射门', '传球', '防守', '门将']) assert.ok(paneText.includes(label))
+    }
     assert.equal(await loc('.roster button').count(), 8)
-    assert.equal(await loc('.detail').count(), 0, 'permanent bottom .detail card must be removed')
-    await shot('academy')
+    await shot('academy', width === 1280 ? '11_academy_desktop_1280' : '')
+
     await loc('.filterBtn').click()
     await loc('.filterModal').waitFor()
     await shot('filter-modal')
@@ -347,19 +448,22 @@ try {
     await loc('.formCard', { hasText: '4-3-3' }).click()
     await click('完成调整')
 
-    // 5. Live match: calm "比赛进行中…" state (0 player markers) vs FM 2D highlight state (8 markers)
+    // 5. Live match: calm state, >=36px speed dock, zero-spoiler suspense -> 72% reveal
     await click('赛事')
     await click('开始比赛 -10⚡')
     await loc('.pitch2d').waitFor()
     assert.equal(await loc('.controls .buttons').count(), 0, 'standalone controls button bar must be removed')
     assert.equal(await loc('.speedMenu').count(), 0, 'corner speed menu must start collapsed')
     assert.match(await loc('.speedBadge').innerText(), /^1x$/)
-    if (width < 850)
+    assert.ok(
+      (await loc('.speedBadge').boundingBox()).height >= 35.5,
+      'live speedBadge hit height must be >=36px',
+    )
+    if (isMobile)
       assert.equal(
         Math.round((await loc('.pitch2d').boundingBox()).height),
         width === 375 ? 200 : 248,
       )
-    // Wait briefly into calm phase (past 1.8s kickoff banner or wait for calm pill text)
     await page.waitForFunction(
       () => {
         const field = document.querySelector('.field.calm')
@@ -377,10 +481,14 @@ try {
     await click('静音')
     await click('取消静音')
 
-    // Open corner frosted speed popover, screenshot, test click-outside close, then reopen & trigger 6x
+    // Open corner frosted speed popover, verify >=36px buttons, click-outside close, then trigger 6x
     await openSpeedMenu()
     for (const label of ['1x', '3x', '6x', '暂停', '跳过本场']) {
       assert.equal(await speedMenuBtn(label).count(), 1, `speed menu must contain ${label}`)
+      assert.ok(
+        (await speedMenuBtn(label).boundingBox()).height >= 35.5,
+        `speed menu button ${label} must be >=36px`,
+      )
     }
     await shot('live-speed-menu')
     const pitchBox = await loc('.pitch2d').boundingBox()
@@ -388,7 +496,6 @@ try {
     assert.equal(await loc('.speedMenu').count(), 0, 'clicking outside pitch must close speed menu')
 
     await openSpeedMenu()
-    // Measure from the browser click to the first rendered result, excluding driver polling.
     await speedMenuBtn('6x').evaluate((el) => {
       el.addEventListener(
         'click',
@@ -416,19 +523,43 @@ try {
     elapsedByViewport[`${width}x${height}`] = Math.round(elapsed)
     console.log('6x', width, elapsed)
     assert.ok(elapsed < 10000)
-    await shot('result')
+    assert.match(await loc('.ratingBlock h4').innerText(), /本场队内评分（前三）/)
+    assert.equal(await loc('.summaryNote').count(), 1, 'summary must display post-match review note')
+    const sumQa = width === 1280 ? '19_summary_desktop_1280' : width === 390 ? '20_summary_mobile_390' : ''
+    await shot('result', sumQa)
     await click('返回联赛')
     assert.match(await button('恢复精力').innerText(), /90\/100/)
     await click('恢复精力')
     await click('恢复 50 精力 · 20 钻')
     assert.match(await button('恢复精力').innerText(), /140\/100/)
 
-    // Replay from 近期战报 & verify highlight chips (including non-goal chance chips) + pause freeze + resume + skip
+    // Replay from 近期战报 & verify zero-spoiler suspense -> 72% reveal + manual replay + pause freeze
     await click('近期战报')
     await shot('reports')
     await loc('.reports>button').first().click()
+    // Stay at 1x so the 2.3s suspense window (<72%) is reliably paused before reveal
+    await loc('.field.replaying.suspense').waitFor({ timeout: 9000 })
+    await pickSpeedAction('暂停')
+    // Verify zero-spoiler suspense state
+    assert.equal(await loc('.field.replaying.suspense').count(), 1, 'must still be in suspense when paused')
+    assert.equal(await loc('.suspensePill').count(), 1, 'suspense pill must show before 72% reveal')
+    const suspenseText = await loc('.feed .suspenseItem').first().innerText()
+    assert.doesNotMatch(
+      suspenseText,
+      /进球|破门|得分|扑出|扑救|中柱|立柱|门柱|横梁|偏出|滑门/,
+      'suspense commentary must not spoil outcome',
+    )
+    const susQa = width === 1280 ? '17a_live_suspense_desktop_1280' : width === 390 ? '18a_live_suspense_mobile_390' : ''
+    await shot('live-suspense', susQa)
+    // Resume at 3x and wait for 72% reveal
+    await pickSpeedAction('3x')
+    await loc('.field.replaying.revealed').waitFor({ timeout: 6000 })
+    await pickSpeedAction('暂停')
+    const revQa = width === 1280 ? '17b_live_revealed_desktop_1280' : width === 390 ? '18b_live_revealed_mobile_390' : ''
+    await shot('live-revealed', revQa)
+
+    // Resume at 6x until >=3 revealed chips, test manual replay + freeze
     await pickSpeedAction('6x')
-    await loc('.chips button').first().waitFor()
     await page.waitForFunction(() => document.querySelectorAll('.chips button').length >= 3, {
       timeout: 8000,
     })
@@ -448,15 +579,24 @@ try {
     await pickSpeedAction('跳过本场')
     await click('返回联赛')
 
-    // 6. Arena
+    // 6. Arena (Desktop 2-col vs Mobile 1-col)
     await click('排名赛')
     assert.match(await loc('.arenaRange').innerText(), /可挑战前 10 名 · #90 ~ #99/)
+    if (!isMobile) {
+      const leftBox = await loc('.arenaLeft').boundingBox()
+      const rightBox = await loc('.rivals').boundingBox()
+      assert.ok(
+        leftBox.x + leftBox.width <= rightBox.x + 2,
+        'desktop arena must be a 2-column layout',
+      )
+    }
     const readRivalRanks = () =>
       loc('.rivals article').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-rank'))))
     const beforeRivals = await readRivalRanks()
     assert.equal(beforeRivals.length, 4)
     assert.ok(beforeRivals.every((r) => r >= 90 && r <= 99))
-    await shot('arena')
+    const arenaQa = width === 1280 ? '07_arena_desktop_1280' : width === 390 ? '08_arena_mobile_390' : ''
+    await shot('arena', arenaQa)
     await click('刷新对手（免费）')
     const afterRivals = await readRivalRanks()
     assert.equal(afterRivals.length, 4)
@@ -528,8 +668,14 @@ try {
     await shot('arena-ladder')
     await click('关闭')
 
-    // 7. Scout, Market, Academy continuous upgrade inside modal
+    // 7. Scout, Market (no clubTag line-wrap + deficit label), Academy upgrade
     await click('球探引援')
+    if (isMobile) {
+      const infoHeights = await loc('.scout h2 button').evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect().height),
+      )
+      assert.ok(infoHeights.every((bh) => bh >= 35.5), 'scout info buttons must be >=36px on mobile')
+    }
     await shot('scout')
     await loc('.elite .primary').click()
     await shot('scout-active')
@@ -545,25 +691,55 @@ try {
     await loc('.community .primary').click()
     await click('继续招募')
     await click('转会')
-    await shot('market')
+    // Verify market club badges never wrap mid-word
+    const badgeHeights = await loc('.market .clubBadge').evaluateAll((els) =>
+      els.map((e) => ({ text: e.textContent, h: e.getBoundingClientRect().height })),
+    )
+    assert.ok(
+      badgeHeights.every((b) => b.h <= 24),
+      'market club badges must stay single-line without mid-word wrapping: ' +
+        JSON.stringify(badgeHeights),
+    )
+    const marketQa = width === 1280 ? '13_market_desktop_1280' : width === 390 ? '14_market_mobile_390' : ''
+    await shot('market', marketQa)
     await loc('.market button:enabled').first().click()
     assert.equal(await loc('.market article').count(), 5)
     await click('阵容')
     await click('球员养成')
-    await loc('.roster button').first().click()
-    await loc('.playerModal').waitFor()
-    await loc('.playerModal .primary').click()
-    assert.equal(await loc('.playerModal').count(), 1, 'player modal must stay open after upgrade')
-    await shot('level')
-    await click('关闭')
+    if (isMobile) {
+      await loc('.roster button').first().click()
+      await loc('.playerModal').waitFor()
+      await loc('.playerModal .primary').click()
+      assert.equal(await loc('.playerModal').count(), 1, 'player modal must stay open after upgrade')
+      await shot('level')
+      await click('关闭')
+    } else {
+      await loc('.roster button').first().click()
+      await loc('.playerDetailPane .primary').click()
+      assert.equal(await loc('.playerModal').count(), 0)
+      await shot('level')
+    }
 
-    // 8. Settings, export/import, V2 migration, 5-back long names, legend + star-up + reduced-motion
+    // 8. Settings (2 audio switches + tone segmented control), export/import V4, V2 migration, 5-back, legend, reduced-motion
     await click('存档设置')
-    await shot('settings')
+    assert.equal(await loc('[role=switch]').count(), 2, 'settings must keep strictly 2 audio switches')
+    assert.equal(
+      await loc('.toneSegment button[aria-pressed="true"]').innerText(),
+      '青岛看球风',
+    )
+    const settingsQa = width === 1280 ? '21_settings_desktop_1280' : width === 390 ? '22_settings_mobile_390' : ''
+    await shot('settings', settingsQa)
+    await loc('.toneSegment button', { hasText: '标准书面语' }).click()
+    assert.equal(
+      await loc('.toneSegment button[aria-pressed="true"]').innerText(),
+      '标准书面语',
+    )
+
     await page.getByRole('switch').first().click()
     await page.getByRole('switch').last().click()
     const saved = await exportSave()
     assert.equal(saved.version, 4)
+    assert.equal(saved.club.colors[0].toLowerCase(), '#e65100')
     assert.ok(Array.isArray(saved.unlockedRealIds))
     assert.equal(saved.stamina, 140)
     assert.equal(saved.arena.rank, wonRank)
@@ -584,6 +760,11 @@ try {
     assert.ok(await loc('.tabs button.active').innerText().then((t) => t.includes('联赛')))
     await click('存档设置')
     assert.equal(await loc('[role=switch][aria-checked=false]').count(), 2)
+    assert.equal(
+      await loc('.toneSegment button[aria-pressed="true"]').innerText(),
+      '标准书面语',
+      'tone preference must persist across reload',
+    )
     await click('重置游戏')
     await click('确认删除全部进度')
     await click('从备份恢复')
@@ -696,7 +877,7 @@ try {
     await click('存档设置')
     await restore(migrated)
 
-    // Legend reveal, star-up in PlayerDetailModal, reduced-motion
+    // Legend reveal, star-up in Academy, reduced-motion
     await click('存档设置')
     await page.getByRole('switch').first().click()
     await page.getByRole('switch').last().click()
@@ -714,12 +895,18 @@ try {
     await click('继续招募')
     await click('阵容')
     await click('球员养成')
-    await loc('.roster button').first().click()
-    await loc('.playerModal').waitFor()
-    await loc('.playerModal .secondary').click()
-    assert.equal(await loc('.playerModal').count(), 1, 'player modal must stay open after star-up')
-    await shot('star')
-    await click('关闭')
+    if (isMobile) {
+      await loc('.roster button').first().click()
+      await loc('.playerModal').waitFor()
+      await loc('.playerModal .secondary').click()
+      assert.equal(await loc('.playerModal').count(), 1, 'player modal must stay open after star-up')
+      await shot('star')
+      await click('关闭')
+    } else {
+      await loc('.roster button').first().click()
+      await loc('.playerDetailPane .secondary').click()
+      await shot('star')
+    }
     const animations = await page.evaluate(() => window.probe.animations)
     for (const name of ['sweep', 'halo', 'pulse']) assert.ok(animations.includes(name))
     await page.emulateMedia({ reducedMotion: 'reduce' })

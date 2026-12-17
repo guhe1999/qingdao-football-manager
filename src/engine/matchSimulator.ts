@@ -1,10 +1,19 @@
 import {createGoalClip} from './goalReplay'
-import { landmarks, playByPlay, skills, saves, finishes } from '../data'
+import {
+  landmarks,
+  playByPlay,
+  qdNeutralStarts,
+  qdSkillCalls,
+  qdStarts,
+  skills,
+  saves,
+  finishes,
+} from '../data'
 import type { Kind, MatchEvent, Stats, Team } from '../types'
 import { counter } from './rating'
 import { mulberry32, pick } from './rng'
 export const duration = 58000
-export function simulate(home: Team, away: Team, seed: number, neutral=false) {
+export function simulate(home: Team, away: Team, seed: number, neutral = false, flavorTag?: string) {
   // Commentary uses its own stream so changing a phrase never changes a result.
   const replayRng=mulberry32(seed ^ 0x5245504c)
   const flavor = mulberry32(seed ^ 0x21d721)
@@ -60,7 +69,14 @@ export function simulate(home: Team, away: Team, seed: number, neutral=false) {
     skillAt = 8 + Math.floor(flavor() * 2),
     saveAt = 13 + Math.floor(flavor() * 3)
   const score = () => stat.goals.join(' - ')
-  emit(0, 'start', null, `海风吹过${pick(rng, landmarks)}，${neutral?'岛城中立球场':home.stadium}响起开场哨！`)
+  const landmark = pick(rng, landmarks)
+  const startText = neutral
+    ? pick(flavor, qdNeutralStarts)
+    : pick(flavor, qdStarts)
+        .replace('{landmark}', landmark)
+        .replace('{stadium}', home.stadium)
+        .replace('{extra}', flavorTag ? `本场焦点：${flavorTag}！` : '')
+  emit(0, 'start', null, startText)
   for (let i = 0; i < 16; i++) {
     if (i === 8) emit(45, 'half', null, `上半场结束 · ${home.name} ${score()} ${away.name}`)
     const minute = Math.floor(i * 5.625) + 2 + Math.floor(rng() * 3)
@@ -91,11 +107,12 @@ export function simulate(home: Team, away: Team, seed: number, neutral=false) {
     }
     if (i === skillAt) {
       const star = t.lineup.find((p) => p.skill) ?? player
+      const skillName = star.skill || pick(flavor, skills)
       emit(
         minute - 1,
         'skill',
         side,
-        `${star.name}触发【${star.skill || pick(flavor, skills)}】，连续摆脱两人，看台上掀起人浪！`,
+        pick(flavor, qdSkillCalls).replace('{name}', star.name).replace('{skill}', skillName),
       )
     }
     if (i === saveAt) {

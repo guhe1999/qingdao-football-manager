@@ -1,4 +1,38 @@
 import type { Grade, Role, Formation, Style, Pool } from '../types'
+import { realClubs, arenaClubs, districtCards, chronicleCards, realClubByName } from './realClubs'
+import { realPlayers, realPlayerById, realPlayerByName, realPlayersByGrade } from './realPlayers'
+import {
+  qdStarts,
+  qdNeutralStarts,
+  qdPlayByPlay,
+  qdFinishes,
+  qdSaves,
+  qdSkillCalls,
+  qdWeathers,
+} from './commentaryQd'
+
+export {
+  realClubs,
+  realClubByName,
+  arenaClubs,
+  districtCards,
+  chronicleCards,
+  realPlayers,
+  realPlayerById,
+  realPlayerByName,
+  realPlayersByGrade,
+  qdStarts,
+  qdNeutralStarts,
+  qdPlayByPlay,
+  qdFinishes,
+  qdSaves,
+  qdSkillCalls,
+  qdWeathers,
+}
+
+export const DISCLAIMER =
+  '非商业球迷致敬独立作品 · 队名与球员名仅作青岛足球文化科普与单机模拟，与现实俱乐部及个人无商业关联'
+
 export const districts = [
   '市南',
   '市北',
@@ -13,6 +47,18 @@ export const districts = [
 ]
 export const venues = [
   '天泰体育场',
+  '弘诚体育场',
+  '李沧虎山球场',
+  '国信体育场',
+  '西海岸大学城体育场',
+  '青春足球场',
+  '即墨创智体育场',
+  '胶州体育中心',
+  '平度奥体中心',
+  '莱西体育中心',
+]
+export const legacyVenues = [
+  '天泰体育场',
   '海泊河体育场',
   '李沧体育场',
   '国信体育场',
@@ -23,38 +69,21 @@ export const venues = [
   '平度奥体中心',
   '莱西体育中心',
 ]
-export const leagueNames = ['青岛丙级', '青岛乙级', '青岛甲级', '青岛超级联赛', '青岛大师联赛'] as const
-export const leagueShorts = ['丙级', '乙级', '甲级', '超级', '大师'] as const
+export const leagueNames = [
+  '青岛城市丙级联赛',
+  '青岛城市乙级联赛',
+  '青岛城市甲级联赛',
+  '青岛城市超级联赛',
+  '岛城职业巅峰联赛',
+] as const
+export const leagueShorts = ['青丙', '青乙', '青甲', '青超', '巅峰'] as const
 export const leagueMult = [1, 2, 3, 4.5, 6.5] as const
-export const upperDivisions = () => [[25,26,27,28,29,30,31,32],[33,34,35,36,37,38,39,40]]
-export const clubs: [number, string, number][] = [
-  [1, '市北海泊河', 382],
-  [8, '平度云山', 405],
-  [2, '李沧蓝鲸', 426],
-  [9, '莱西湖光', 450],
-  [7, '胶州湾联', 473],
-  [6, '即墨古城', 502],
-  [4, '西海岸灯塔', 536],
-  [5, '城阳白沙河', 560],
-  [3, '崂山流清湾', 605],
-  [0, '市南老城', 630],
-  [1, '市北红瓦', 668],
-  [2, '李沧绿城', 701],
-  [9, '莱西飞鹰', 735],
-  [8, '平度天柱', 764],
-  [7, '胶州金岸', 805],
-  [6, '即墨温泉', 835],
-  [1, '市北港务', 870],
-  [2, '李沧世园', 910],
-  [7, '胶州少海', 948],
-  [4, '西海岸大学城港湾', 980],
-  [0, '市南天泰海湾', 1020],
-  [3, '崂山国信海天', 1080],
-  [5, '城阳青春飓风', 1150],
-  [0, '市南栈桥', 488],
-[0,'市南浮山湾',1190],[1,'市北台东潮',1230],[2,'李沧虎山魂',1275],[6,'即墨鳌山湾',1320],[7,'胶州上合港',1365],[8,'平度大泽山',1410],[9,'莱西姜山湿地',1455],[4,'西海岸金沙滩',1500],
-[2,'李沧沧口湾',1550],[6,'即墨蓝谷领航',1600],[7,'胶州空港雄鹰',1650],[1,'市北邮轮母港',1705],[5,'城阳靖城荣耀',1760],[4,'西海岸灵山湾',1815],[3,'崂山巨峰之巅',1865],[0,'市南奥帆传奇',1920],
+export const upperDivisions = () => [
+  [25, 26, 27, 28, 29, 30, 31, 32],
+  [33, 34, 35, 36, 37, 38, 39, 40],
 ]
+export const clubs: [number, string, number][] = realClubs.map((c) => [c.district, c.name, c.ovr])
+
 export const roles: Role[] = ['ATK', 'MID', 'DEF', 'GK']
 export const positions: Record<Role, string> = { ATK: '前锋', MID: '中场', DEF: '后卫', GK: '门将' }
 export const attributes = ['SHO', 'PAS', 'TAC', 'GKP']
@@ -124,30 +153,36 @@ export const surnames = '刘宋谢方尹陆白丁苏姜范梁周王夏魏孙李�
 export const given =
   '海涛,远航,飞,鹏,嘉树,凯,志鹏,东,星宇,旭,成,泽,鹏飞,云,晨,浩,一鸣,锋,景明,松'.split(',')
 export const matchPrizes = [400, 750, 1200]
-export const topBonuses = [[],[],[],[60000,40000,25000,15000],[180000,120000,75000,45000,30000,15000]]
-export const topGems = [[],[],[],[40,25,15,10],[100,60,40,25,15,10]]
-export const milestonePrizes = [6000,18000,36000,75000,150000]
-export const milestoneGems = [50,80,120,180,300]
+export const topBonuses = [
+  [],
+  [],
+  [],
+  [60000, 40000, 25000, 15000],
+  [180000, 120000, 75000, 45000, 30000, 15000],
+]
+export const topGems = [[], [], [], [40, 25, 15, 10], [100, 60, 40, 25, 15, 10]]
+export const milestonePrizes = [6000, 18000, 36000, 75000, 150000]
+export const milestoneGems = [50, 80, 120, 180, 300]
 export const prices = [120, 460, 1500, 4500, 12500]
 export const badges = [1, 2, 6, 18, 50]
 export const pools: Record<Pool, { name: string; cost: number; odds: number[]; rule: string }> = {
   community: {
-    name: '社区球探',
+    name: '市长杯·社区青训',
     cost: 600,
     odds: [72, 25, 3, 0, 0],
-    rule: '每轮赠送 1 次 · 无保底',
+    rule: '每轮赠送 1 次 · 含草根与市长杯新苗',
   },
   elite: {
-    name: '十区市精英',
+    name: '青超·十区争霸',
     cost: 2400,
     odds: [0, 70, 26, 4, 0],
-    rule: '10 抽必出 SR+ · 30 抽必出 SSR',
+    rule: '10 抽必出 SR+ · 30 抽必出 SSR（100% 具名）',
   },
   legend: {
-    name: '岛城传奇',
+    name: '职业殿堂·岛城名宿',
     cost: 8000,
     odds: [0, 0, 70, 27, 3],
-    rule: '20 抽起 UR 概率递增 · 35 抽必出 UR',
+    rule: '20 抽起 UR 递增 · 35 抽必出 UR（100% 具名）',
   },
 }
 export const landmarks = [
@@ -159,59 +194,18 @@ export const landmarks = [
   '浮山湾',
   '石老人',
   '金沙滩',
+  '青春足球场',
+  '白沙湾基地',
 ]
-export const saves = [
-  '判断准确，稳稳抱住{name}的低射。',
-  '封住近角，挡下{name}势大力沉的抽射！',
-  '反应神速，将{name}的头球扑出。',
-  '鱼跃侧扑，指尖化解{name}的弧线球。',
-]
-export const finishes = [
-  '一脚劲射直挂死角',
-  '倒地铲射破网',
-  '迎球抽射，击中横梁下沿弹进球门',
-  '反越位成功，冷静推射远角',
-]
-export const playByPlay = [
-  '贴着边线加速，低平球扫向门前！',
-  '跟进抢到第二点，一脚凌空抽射稍稍偏出。',
-  '在弧顶连续变向，起脚打在防守队员身上。',
-  '从两人之间送出直塞，队友抢射擦柱而出。',
-  '抢在后卫之前甩头攻门，球飞过横梁。',
-  '接到一脚斜长传，小角度挑射击中边网。',
-]
+export const saves = qdSaves
+export const finishes = qdFinishes
+export const playByPlay = qdPlayByPlay
 
-export const goalTemplates=['wing_cross','through_one_on_one','arc_long_shot','corner_header','counter_one_two','cut_inside_curler'] as const
-
-export const arenaClubs: readonly (readonly [number, string])[] = [
-  // #1 - #10 (Ten districts' flagship clubs)
-  [0, '市南奥帆传奇'], [3, '崂山巨峰之巅'], [4, '西海岸灵山湾'], [5, '城阳靖城荣耀'], [1, '市北邮轮母港'],
-  [7, '胶州空港雄鹰'], [6, '即墨蓝谷领航'], [2, '李沧沧口湾FC'], [8, '平度大泽山魂'], [9, '莱西姜山湿地'],
-  // #11 - #20
-  [4, '西海岸金沙滩'], [0, '市南浮山湾FC'], [3, '崂山石老人FC'], [5, '城阳青春飓风'], [1, '市北台东烈焰'],
-  [7, '胶州上合港FC'], [6, '即墨鳌山湾FC'], [2, '李沧虎山雄狮'], [8, '平度天柱雄狮'], [9, '莱西湖光山色'],
-  // #21 - #30
-  [0, '市南天泰蓝狮'], [3, '崂山流清湾联'], [4, '西海岸唐岛湾'], [5, '城阳白沙河FC'], [1, '市北港务铁骑'],
-  [7, '胶州少海碧波'], [6, '即墨温泉星火'], [2, '李沧世园之星'], [8, '平度云山风暴'], [9, '莱西飞鹰铁骑'],
-  // #31 - #40
-  [0, '市南栈桥海风'], [3, '崂山沙子口鹰'], [4, '西海岸灯塔FC'], [5, '城阳惜福镇联'], [1, '市北红瓦星辰'],
-  [7, '胶州金岸铁骑'], [6, '即墨古城铁军'], [2, '李沧蓝鲸风暴'], [8, '平度现河绿茵'], [9, '莱西月湖星辰'],
-  // #41 - #50
-  [0, '市南八大关联'], [3, '崂山仰口浪潮'], [4, '西海岸星光岛'], [5, '城阳流亭飞翼'], [1, '市北海泊河FC'],
-  [7, '胶州胶州湾联'], [6, '即墨田横岛联'], [2, '李沧十梅庵联'], [8, '平度茶山飞翼'], [9, '莱西大沽河联'],
-  // #51 - #60
-  [0, '市南小鱼山魂'], [3, '崂山北九水魂'], [4, '西海岸凤凰岛'], [5, '城阳毛公山魂'], [1, '市北登州路联'],
-  [7, '胶州大沽河魂'], [6, '即墨鹤山飞鹰'], [2, '李沧李村河队'], [8, '平度旧店星火'], [9, '莱西产芝水库'],
-  // #61 - #70
-  [0, '市南五四潮汐'], [3, '崂山金家岭队'], [4, '西海岸大珠山'], [5, '城阳红岛海潮'], [1, '市北啤酒街魂'],
-  [7, '胶州艾山先锋'], [6, '即墨墨水河队'], [2, '李沧金水路魂'], [8, '平度明村先锋'], [9, '莱西望城先锋'],
-  // #71 - #80
-  [0, '市南信号山鹰'], [3, '崂山麦岛海风'], [4, '西海岸琅琊台'], [5, '城阳棘洪滩队'], [1, '市北小港海浪'],
-  [7, '胶州三里河队'], [6, '即墨马山荣耀'], [2, '李沧楼山铁壁'], [8, '平度南村港联'], [9, '莱西水集荣耀'],
-  // #81 - #90
-  [0, '市南琴岛荣光'], [3, '崂山太清星火'], [4, '西海岸古镇口'], [5, '城阳夏庄先锋'], [1, '市北浮山后队'],
-  [7, '胶州洋河星辰'], [6, '即墨龙泉湖魂'], [2, '李沧东李青训'], [8, '平度蓼兰铁军'], [9, '莱西店埠绿茵'],
-  // #91 - #99
-  [0, '市南汇泉湾队'], [3, '崂山浮山绿茵'], [4, '西海岸积米崖'], [5, '城阳正阳路联'], [1, '市北贮水山鹰'],
-  [7, '胶州板桥镇联'], [6, '即墨创智新区'], [2, '李沧百果山魂'], [8, '平度同和绿茵'],
+export const goalTemplates = [
+  'wing_cross',
+  'through_one_on_one',
+  'arc_long_shot',
+  'corner_header',
+  'counter_one_two',
+  'cut_inside_curler',
 ] as const

@@ -1,8 +1,9 @@
 import {audio,useAudio} from '../state/audio'
 import {useState,useEffect} from 'react'
-import {Shirt,Trophy,Binoculars,Settings,Download,Upload,Gem,Zap} from 'lucide-react'
+import {BookOpen,Shirt,Trophy,Binoculars,Settings,Download,Upload,Gem,Zap} from 'lucide-react'
 import type {Report,SaveGame} from '../types'
-import {districts,leagueShorts,leagueNames,palette,clubs} from '../data'
+import {DISCLAIMER,districtCards,districts,leagueShorts,leagueNames,palette,realPlayers} from '../data'
+import {isDuplicateClubName} from '../engine/matchFlavor'
 import {isPlayerBye,leagueOf,maxRounds,newGame,preview,settle,settleBye} from '../engine/leagueScheduler'
 import {team} from '../engine/rating'
 import {buyStamina,staminaPrice} from '../engine/dailyEngine'
@@ -15,6 +16,7 @@ import {Crest,ResourceIcon} from './Art'
 import {Lineup} from './Lineup'
 import {League,Arena} from './Competitions'
 import {Scout,Market,Academy,Modal} from './Management'
+import {CodexModal} from './CodexModal'
 import {Live,Summary} from './Live'
 const pages=['阵容','赛事','球探引援']
 const icons=[Shirt,Trophy,Binoculars]
@@ -26,7 +28,8 @@ function Setup({ restore, onCreated }: { restore: () => void; onCreated: () => v
   const [name, setName] = useState('市南新军FC'),
     [district, choose] = useState('市南')
   const [colors, setColors] = useState<[string, string]>([palette[0]!, palette[1]!])
-  const duplicate = clubs.some((c) => c[1] === name.trim())
+  const duplicate = isDuplicateClubName(name)
+  const districtCard = districtCards[districts.indexOf(district)] ?? ''
   return (
     <div className="setup">
       <form
@@ -49,14 +52,14 @@ function Setup({ restore, onCreated }: { restore: () => void; onCreated: () => v
           <div>
             <h1>青岛足球经理</h1>
             <p className="subtitle">岛城绿茵传奇</p>
-            <p className="tagline">从青岛丙级联赛出发</p>
+            <p className="tagline">从青丙免报名费草根出发</p>
           </div>
         </div>
         <label>
           俱乐部名称
-          <input maxLength={14} required value={name} onChange={(e) => setName(e.target.value)} />
+          <input maxLength={16} required value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        {duplicate && <p className="red">已有同名俱乐部</p>}
+        {duplicate && <p className="red">该俱乐部已在岛城联赛征战，请加专属后缀（如「新海牛FC」）</p>}
         <div>
           <h3>选择落户区市</h3>
           <div className="districts">
@@ -74,6 +77,7 @@ function Setup({ restore, onCreated }: { restore: () => void; onCreated: () => v
               </button>
             ))}
           </div>
+          <p className="districtCard">{districtCard}</p>
         </div>
         {colors.map((c, i) => (
           <div className="colors" key={i}>
@@ -112,6 +116,7 @@ function Setup({ restore, onCreated }: { restore: () => void; onCreated: () => v
         <button type="button" className="ghost" onClick={restore}>
           从备份恢复
         </button>
+        <small className="disclaimer">{DISCLAIMER}</small>
       </form>
     </div>
   )
@@ -196,6 +201,7 @@ function SettingsPanel({ g, close }: { g: SaveGame | null; close: () => void }) 
           </button>
         </>
       )}
+      <small className="disclaimer">{DISCLAIMER}</small>
     </Modal>
   )
 }
@@ -284,14 +290,15 @@ return <button key={name} className={section===i?'current':''} onClick={()=>go(i
 </nav>
 <main className="workspace">
 <div className="subbar"><div className="tabs">{[section*2,section*2+1].map(i=><button key={i} aria-label={tabs[i]} className={page===i?'active':''} onClick={()=>go(i)}>{tabs[i]}{i===3&&<small>剩余 {g.arena.triesLeft} 次</small>}{i===4&&dot&&<i className="dot"/>}</button>)}</div>
-{section!==1&&<div className="metrics"><ResourceIcon kind="badge"/>{amount(g.badges)} <b>OVR {team(g,0).ovr}</b></div>}</div>
+{section===1?<button className="ghost codexBtn" onClick={()=>setDialog('codex')}><BookOpen size={14}/> 图鉴 {g.unlockedRealIds.length}/{realPlayers.length}</button>:<div className="metrics"><ResourceIcon kind="badge"/>{amount(g.badges)} <b>OVR {team(g,0).ovr}</b></div>}</div>
 {page===0?<Lineup g={g} develop={i=>{choose(i);show(1)}}/>:
 page===1?<Academy g={g} initial={choice}/>:
 page===2?<League g={g} start={start} replay={r=>play({r,history:true,done:false})}/>:
 page===3?<Arena g={g} start={rank=>{const r=challenge(g,rank,nowMs());if(r)play({r,arena:r,reward:arenaReward(g,r),history:false,done:false})}}/>:
-page===4?<Scout g={g} go={go} now={now}/>:<Market g={g}/>}
+page===4?<Scout g={g} go={go} now={now} openCodex={()=>setDialog('codex')}/>:<Market g={g}/>}
 </main>
 {settings&&<SettingsPanel g={g} close={()=>{open(false);go(2)}}/>}
+{dialog==='codex'&&<CodexModal g={g} close={close}/>}
 {dialog==='stamina'&&<Modal close={close}><h2>恢复精力</h2><h1 className="gold">{g.stamina} / 100</h1><p>每天中午 12:00 补至 100，保留溢出精力。仅联赛出赛消耗 10 点。</p><p>不足 100 时可购买，首购 20 钻，此后每次 30 钻。</p><button className="primary" disabled={g.stamina>=100||g.gems<staminaPrice(g)} onClick={()=>{void commit(buyStamina);close()}}>恢复 50 精力 · {staminaPrice(g)} 钻</button></Modal>}
 {dialog==='gems'&&<Modal close={close}><h2>俱乐部资产</h2><p>金币 {g.coins.toLocaleString()} · 钻石 {g.gems.toLocaleString()} · 突破徽章 {g.badges}</p><p>联赛升级、排名赛获胜、刷新历史排名与每日津贴均可获得钻石。</p><button className="primary" onClick={()=>{go(3);close()}}>前往排名赛</button></Modal>}
 {dialog==='bye'&&<Modal close={close}><h2>{leagueNames[l]} · 第 {g.round-1} 轮轮空</h2>{g.results.filter(r=>r.round===g.round-1&&r.league===l).map(r=><p className="spread" key={r.home}>{team(g,r.home).name}<b>{r.goals.join(' : ')}</b>{team(g,r.away).name}</p>)}<p>社区球探免费 +1 · 市场已刷新 · 精力消耗 0</p><button className="primary" onClick={close}>继续备战</button></Modal>}

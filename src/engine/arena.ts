@@ -1,6 +1,7 @@
-import type { LeaderboardEntry, Pair, Player, Report, Reward, SaveGame, Team } from '../types'
-import { arenaClubs, districts, given, palette, styles, surnames, venues } from '../data'
-import { rows, team } from './rating'
+import type { LeaderboardEntry, Pair, Report, Reward, SaveGame, Team } from '../types'
+import { arenaClubs, districts, palette, realClubByName, styles, venues } from '../data'
+import { buildNpcLineup, team } from './rating'
+import { displayNpcClubName } from './matchFlavor'
 import { mulberry32, nextSeed } from './rng'
 import { simulate } from './matchSimulator'
 
@@ -52,28 +53,16 @@ export function arenaPlayerOvr(entryId: number): number {
   return Math.round(370 + ((99 - entryId) * 1580) / 98)
 }
 
-export function arenaPlayerTeam(entryId: number): Team {
-  const [districtIdx, name] = arenaClubs[entryId - 1]!
+export function arenaPlayerTeam(entryId: number, playerClubName?: string): Team {
+  const [districtIdx, rawName] = arenaClubs[entryId - 1]!
+  const matched = realClubByName[rawName]
   const total = arenaPlayerOvr(entryId)
   const style = styles[(entryId * 2 + districtIdx) % 3]!
   const primary = palette[entryId % 6]!
   const altIndex = (entryId + 2 + Math.floor(entryId / 6)) % palette.length
   const secondary =
     palette[altIndex] === primary ? palette[(altIndex + 1) % palette.length]! : palette[altIndex]!
-  const lineup = rows('4-3-3')
-    .flat()
-    .map(
-      (role, i): Player => ({
-        role,
-        name: surnames[(entryId * 7 + i) % surnames.length]! + given[(entryId + 3 * i) % given.length]!,
-        base: Math.floor(total / 11) + (i < total % 11 ? 1 : 0),
-        grade: 'R',
-        level: 1,
-        stars: 1,
-        spent: 0,
-        skill: '',
-      }),
-    )
+  const lineup = buildNpcLineup(entryId, total, matched?.signatureLineup)
   const avg = total / 11
   const shift = (entryId % 9) - 4
   const lines = {
@@ -84,20 +73,21 @@ export function arenaPlayerTeam(entryId: number): Team {
   }
   return {
     id: entryId,
-    name,
+    name: displayNpcClubName(rawName, playerClubName),
     ovr: total,
     district: districts[districtIdx]!,
-    stadium: venues[districtIdx]!,
+    stadium: matched?.stadium ?? venues[districtIdx]!,
     style,
-    colors: [primary, secondary],
+    colors: matched?.colors ?? [primary, secondary],
     lines,
     lineup,
+    ...(matched?.coach ? { coach: matched.coach } : {}),
   }
 }
 
 export function arenaOpponent(g: SaveGame, targetRank: number): Team {
   const id = g.arena.ladder[targetRank - 1]!
-  return id === 0 ? team(g, 0) : arenaPlayerTeam(id)
+  return id === 0 ? team(g, 0) : arenaPlayerTeam(id, g.club.name)
 }
 
 export function arenaEntryAt(g: SaveGame, rank: number): LeaderboardEntry {
@@ -116,7 +106,7 @@ export function arenaEntryAt(g: SaveGame, rank: number): LeaderboardEntry {
       isPlayer: true,
     }
   }
-  const npc = arenaPlayerTeam(id)
+  const npc = arenaPlayerTeam(id, g.club.name)
   return {
     id,
     name: npc.name,
@@ -252,7 +242,7 @@ export function challenge(
   const targetId = g.arena.ladder[targetRank - 1]
   if (!targetId || getArenaCooldownMs(g, targetId, effectiveNow) > 0) return null
   const us = team(g, 0),
-    them = arenaPlayerTeam(targetId)
+    them = arenaPlayerTeam(targetId, g.club.name)
   const events = simulate(us, them, g.seed, true)
   const [a, b] = events.at(-1)!.stats.goals
   return {

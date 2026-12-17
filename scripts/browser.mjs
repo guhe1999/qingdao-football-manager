@@ -48,7 +48,7 @@ try{
  const issues=[]
  for(const el of root.querySelectorAll('button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange')){
  const r=el.getBoundingClientRect()
- if(!r.width||!r.height||el.closest('.bench,.chips,.compScroll'))continue
+ if(!r.width||!r.height||el.closest('.bench,.chips,.compScroll,.codexScroll'))continue
  if(r.top<-.5||r.bottom>h+.5||r.left<-.5||r.right>w+.5||el.scrollHeight>el.clientHeight+2||el.scrollWidth>el.clientWidth+2)issues.push([el.className,el.textContent.slice(0,15),r.top,r.bottom,el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth])
  if(el.tagName==='BUTTON'&&!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))issues.push(['covered',el.textContent])
  }
@@ -76,8 +76,10 @@ try{
  await page.goto(server.resolvedUrls.local[0])
  await loc('.setup form').waitFor()
  await shot('create')
- await loc('input[maxlength]').fill('市南奥帆传奇')
+ await loc('input[maxlength]').fill('青岛海牛')
  assert.ok(await button('创建俱乐部').isDisabled())
+ assert.match(await loc('.districtCard').innerText(),/百年老天泰/)
+ assert.match(await loc('.disclaimer').innerText(),/非商业球迷致敬/)
  await loc('input[maxlength]').fill('市南新军FC')
  if(width<850)await button('创建俱乐部').tap()
  else await click('创建俱乐部')
@@ -106,8 +108,16 @@ try{
  }
  await shot('league')
  assert.equal(await loc('.tr:not(.head)').count(),9)
- await click('大师');await shot('master')
- await click('丙级');await click('本轮赛程');await shot('fixtures')
+ assert.match(await loc('.prepVenue').innerText(),/天泰体育场/)
+ assert.match(await loc('.prepIntel').innerText(),/同区德比/)
+ await loc('.codexBtn').click()
+ await loc('.codexModal').waitFor()
+ await shot('codex-players')
+ await click('岛城赛纪')
+ await shot('codex-chronicles')
+ await click('关闭')
+ await click('巅峰');await shot('master')
+ await click('青丙');await click('本轮赛程');await shot('fixtures')
  await click('积分榜');await click('对手四线对比');await shot('compare');await click('关闭')
  await click('阵容')
  await click('4-2-3-1')
@@ -176,7 +186,7 @@ try{
  await click('完整排名榜')
  await loc('.ladderModal').waitFor()
  assert.equal(await loc('.ladderRow:not(.head)').count(),10)
- assert.match(await loc('.ladderRow[data-rank="1"]').innerText(),/市南奥帆传奇/)
+ assert.match(await loc('.ladderRow[data-rank="1"]').innerText(),/青岛02黄金一代/)
  await click('下一页')
  assert.equal(await loc('.ladderRow[data-rank="11"]').count(),1)
  await click('我的位置')
@@ -253,7 +263,8 @@ try{
  await page.getByRole('switch').first().click()
  await page.getByRole('switch').last().click()
  const saved=await exportSave()
- assert.equal(saved.version,3)
+ assert.equal(saved.version,4)
+ assert.ok(Array.isArray(saved.unlockedRealIds))
  assert.equal(saved.stamina,140)
  assert.equal(saved.arena.rank,wonRank)
  assert.equal(saved.arena.ladder.length,100)
@@ -320,15 +331,36 @@ try{
  assert.match(await afterReloadBtn.innerText(),/^冷却 (29|30):\d{2}$/)
  await click('存档设置')
  const old={...saved,version:2,divisions:saved.divisions.slice(0,3),milestones:saved.milestones.slice(0,3),results:saved.results.filter(r=>r.league<3)}
- for(const k of ['arena','scout','lastNoonKey','clockFloorMs','dailyNotice','gems','stamina','staminaBuysToday'])delete old[k]
+ for(const k of ['arena','scout','lastNoonKey','clockFloorMs','dailyNotice','gems','stamina','staminaBuysToday','unlockedRealIds'])delete old[k]
  for(const event of old.reports[0].events)delete event.goal
  delete old.award.gems
+ delete old.award.flavorLabel
+ delete old.award.flavorBonus
  await restore(old);await shot('v2-import');await click('存档设置')
  const migrated=await exportSave()
- assert.equal(migrated.version,3)
+ assert.equal(migrated.version,4)
  assert.equal(migrated.gems,120)
  assert.equal(migrated.results.length,20)
  assert.deepEqual(migrated.reports,old.reports)
+ // Extreme long-name 5-back formation stress test on 375px & all viewports
+ const longNames=['斯特兰德贝里','安杰尔科维奇','阿布都合力力','内尔松·卢斯','梅米舍维奇']
+ const longSave={
+  ...migrated,
+  formation:'5-3-2',
+  roster:migrated.roster.map((p,i)=>i>=5&&i<10?{...p,name:longNames[i-5],role:'DEF',grade:'UR',shirtNo:10+i,clubTag:'青岛海牛'}:p),
+ }
+ await restore(longSave)
+ await click('阵容')
+ await loc('.pitch').waitFor()
+ const pitchText=await loc('.pitch').innerText()
+ assert.match(pitchText,/斯特兰德/)
+ assert.match(pitchText,/安杰尔科/)
+ assert.match(pitchText,/阿布都合/)
+ assert.match(pitchText,/卢斯/)
+ await shot('longname-5back')
+ await click('存档设置')
+ await restore(migrated)
+ await click('存档设置')
  await page.getByRole('switch').first().click()
  await page.getByRole('switch').last().click()
  const legends={...migrated,badges:10,milestones:[true,false,false,false,false]}

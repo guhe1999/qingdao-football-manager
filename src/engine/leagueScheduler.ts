@@ -12,10 +12,14 @@ import { initialDaily } from './dailyEngine'
 import { refresh } from './scoutEngine'
 import { rows, team } from './rating'
 import { simulate } from './matchSimulator'
+import { matchFlavor } from './matchFlavor'
 import { nextSeed } from './rng'
+
+const starterShirts = [11, 9, 7, 10, 8, 6, 3, 4, 5, 2, 1, 12, 14, 15, 16, 18]
 
 export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGame {
   const slots = [...rows('4-3-3').flat(), ...roles, 'MID' as const]
+  const districtTag = club.district.replace('新区', '') + '青训'
   const roster = starters.map((name, i): Player => ({
     name,
     role: slots[i]!,
@@ -25,10 +29,13 @@ export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGame {
     level: 1,
     spent: 0,
     skill: i === 1 ? '碧海凌空' : '',
+    shirtNo: starterShirts[i]!,
+    clubTag: i === 1 ? '市长杯青苗' : districtTag,
   }))
   return refresh(
     {
-      version: 3, ...initialDaily(),
+      version: 4, ...initialDaily(),
+      unlockedRealIds: [],
       seed,
       club: { ...club, stadium: venues[districts.indexOf(club.district)]! },
       season: 1,
@@ -105,7 +112,15 @@ export function preview(g: SaveGame): Report {
   const f = fixtures(g.divisions[league]!, round).find((x) => !x.home || !x.away)!
   const h = team(g, f.home),
     a = team(g, f.away)
-  return { ...f, season, round, league, events: simulate(h, a, seed), styles: [h.style, a.style] }
+  const flavor = matchFlavor(h, a, round, league)
+  return {
+    ...f,
+    season,
+    round,
+    league,
+    events: simulate(h, a, seed, false, flavor?.label),
+    styles: [h.style, a.style],
+  }
 }
 
 export function table(g: SaveGame, league: number) {
@@ -203,6 +218,8 @@ export function settle(g: SaveGame, report: Report): SaveGame {
   const result = home ? a - b : b - a
   const match = matchPrizes[Math.sign(result) + 1]! * leagueMult[level]!
   const ticket = home ? 400 * leagueMult[level]! : 0
+  const flavor = matchFlavor(team(g, report.home), team(g, report.away), round, level)
+  const flavorBonus = flavor ? Math.round((match + ticket) * flavor.bonusRate) : 0
   const { rank, bonus, change, milestone, gems, milestones } = seasonEndRewards(g, results, level, isLast)
   const growth: string[] = []
   const roster = g.roster.map((p, i) => {
@@ -219,9 +236,19 @@ export function settle(g: SaveGame, report: Report): SaveGame {
       roster,
       stamina:g.stamina-10, reports: [report, ...g.reports].slice(0, 50),
       milestones, gems:g.gems+gems,
-      coins: g.coins + match + ticket + bonus + milestone,
+      coins: g.coins + match + ticket + flavorBonus + bonus + milestone,
       free: g.free + 1,
-      award: { gems, match, ticket, bonus, milestone, rank, change, growth },
+      award: {
+        gems,
+        match,
+        ticket,
+        bonus,
+        milestone,
+        rank,
+        change,
+        growth,
+        ...(flavor && flavorBonus > 0 ? { flavorLabel: flavor.label, flavorBonus } : {}),
+      },
     },
     true,
   )

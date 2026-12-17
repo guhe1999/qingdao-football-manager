@@ -13,6 +13,41 @@ export interface Player {
   stars: number
   spent: number
   skill: string
+  realId?: string | undefined
+  shirtNo?: number | undefined
+  clubTag?: string | undefined
+  bio?: string | undefined
+}
+export interface RealPlayerTemplate {
+  realId: string
+  name: string
+  role: Role
+  grade: Grade
+  base: number
+  shirtNo: number
+  clubTag: string
+  skill: string
+  bio: string
+}
+export interface RealClubDef {
+  id: number
+  district: number
+  name: string
+  ovr: number
+  stadium: string
+  colors?: [string, string]
+  coach?: string | undefined
+  signatureLineup?: readonly string[]
+}
+export interface MatchFlavor {
+  kind: 'classic' | 'derby' | 'beerfest'
+  label: string
+  bonusRate: number
+}
+export interface ChronicleCard {
+  title: string
+  subtitle: string
+  body: string
 }
 export interface Club {
   name: string
@@ -26,6 +61,7 @@ export interface Team extends Club {
   lines: Lines
   ovr: number
   lineup: Player[]
+  coach?: string | undefined
 }
 export interface Fixture {
   home: number
@@ -140,4 +176,9 @@ export interface SaveGameV3 extends SaveGameBase {
   }
   dailyNotice:Reward|null
 }
-export type SaveGame = SaveGameV3
+export interface SaveGameV4 extends Omit<SaveGameV3, 'version' | 'award'> {
+  version: 4
+  award: (Award & { gems: number; flavorLabel?: string | undefined; flavorBonus?: number | undefined }) | null
+  unlockedRealIds: string[]
+}
+export type SaveGame = SaveGameV4

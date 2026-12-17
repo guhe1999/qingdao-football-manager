@@ -2,6 +2,7 @@ import { useId } from 'react'
 import type { CSSProperties } from 'react'
 import type { Club, Player } from '../types'
 import { colors, positions } from '../data'
+import { formatPitchName } from '../engine/matchFlavor'
 import { ovr } from '../engine/rating'
 export const tint = (color: string) => ({ '--accent': color }) as CSSProperties
 export function Crest({
@@ -179,9 +180,9 @@ export function PlayerCard({
       <b>{p.grade}</b>
       <small>{positions[role]}</small>
       <Portrait p={p} />
-      <strong>{p.name}</strong>
-      <span>
-        Lv.{p.level} OVR {ovr(p)}
+      <strong title={p.name}>{formatPitchName(p.name)}</strong>
+      <span className="tabular">
+        {p.shirtNo ? `#${p.shirtNo} ` : `Lv.${p.level} `}OVR {ovr(p)}
       </span>
       {penalty < 1 && <em>{Math.round(penalty * 100)}%</em>}
     </>

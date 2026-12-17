@@ -1,5 +1,15 @@
 import type { Formation, Lines, Player, Role, SaveGame, Style, Team } from '../types'
-import { clubs, districts, given, palette, roles, styles, surnames, venues } from '../data'
+import {
+  districts,
+  given,
+  palette,
+  realClubs,
+  realPlayerById,
+  roles,
+  styles,
+  surnames,
+} from '../data'
+import { displayNpcClubName } from './matchFlavor'
 
 export function rows(formation: Formation): Role[][] {
   const numbers = formation.split('-').reverse().map(Number)
@@ -89,6 +99,48 @@ export function best(roster: Player[], formation: Formation) {
   const sorted = slots.map((_, i) => roster[assigned.indexOf(i + 1, 1) - 1]!)
   return sorted.concat(roster.filter((p) => !sorted.includes(p)))
 }
+const defaultShirt = [11, 9, 7, 10, 8, 6, 3, 4, 5, 2, 1]
+
+export function buildNpcLineup(
+  id: number,
+  total: number,
+  signatureLineup?: readonly string[],
+): Player[] {
+  const slots = rows('4-3-3').flat()
+  return slots.map((role, i): Player => {
+    const base = Math.floor(total / 11) + (i < total % 11 ? 1 : 0)
+    const realId = signatureLineup?.[i]
+    const tpl = realId ? realPlayerById[realId] : undefined
+    if (tpl) {
+      return {
+        role,
+        name: tpl.name,
+        base,
+        grade: tpl.grade,
+        level: 1,
+        stars: 1,
+        spent: 0,
+        skill: tpl.skill,
+        realId: tpl.realId,
+        shirtNo: tpl.shirtNo,
+        clubTag: tpl.clubTag,
+        bio: tpl.bio,
+      }
+    }
+    return {
+      role,
+      name: surnames[(id * 7 + i) % surnames.length]! + given[(id + 3 * i) % given.length]!,
+      base,
+      grade: 'R',
+      level: 1,
+      stars: 1,
+      spent: 0,
+      skill: '',
+      shirtNo: defaultShirt[i]!,
+    }
+  })
+}
+
 export function team(g: SaveGame, id: number): Team {
   if (id === 0) {
     const slots = rows(g.formation).flat(),
@@ -102,23 +154,13 @@ export function team(g: SaveGame, id: number): Team {
     for (const r of roles) lines[r] = Math.round(lines[r] / slots.filter((s) => s === r).length)
     return { ...g.club, id, style: g.style, lines, ovr: total, lineup }
   }
-  return nativeTeam(id)
+  return nativeTeam(id, undefined, g.club.name)
 }
-export function nativeTeam(id:number, rating?:number):Team {
-  const [district, name, base] = clubs[id - 1]!,
-    total=rating ?? base, style = styles[id % 3]!
-  const lineup = rows('4-3-3')
-    .flat()
-    .map((role, i): Player => ({
-      role,
-      name: surnames[(id * 7 + i) % surnames.length]! + given[(id + 3 * i) % given.length]!,
-      base: Math.floor(total / 11) + (i < total % 11 ? 1 : 0),
-      grade: 'R',
-      level: 1,
-      stars: 1,
-      spent: 0,
-      skill: '',
-    }))
+export function nativeTeam(id: number, rating?: number, playerClubName?: string): Team {
+  const club = realClubs[id - 1]!
+  const total = rating ?? club.ovr
+  const style = styles[id % 3]!
+  const lineup = buildNpcLineup(id, total, club.signatureLineup)
   const avg = total / 11,
     shift = (id % 9) - 4
   const lines = {
@@ -127,15 +169,22 @@ export function nativeTeam(id:number, rating?:number):Team {
     DEF: Math.round(avg - shift),
     GK: Math.round(avg),
   }
+  const primary = palette[id % 6]!
+  const altIdx = (id + 2 + Math.floor(id / 6)) % palette.length
+  const fallbackColors: [string, string] = [
+    primary,
+    palette[altIdx] === primary ? palette[(altIdx + 1) % palette.length]! : palette[altIdx]!,
+  ]
   return {
     id,
-    name,
+    name: displayNpcClubName(club.name, playerClubName),
     ovr: total,
-    district: districts[district]!,
-    stadium: venues[district]!,
+    district: districts[club.district]!,
+    stadium: club.stadium,
     style,
-    colors: [palette[id % 6]!, palette[(id + 2 + Math.floor(id / 6)) % 8]!],
+    colors: club.colors ?? fallbackColors,
     lines,
     lineup,
+    ...(club.coach ? { coach: club.coach } : {}),
   }
 }

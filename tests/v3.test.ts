@@ -355,7 +355,7 @@ describe('v2 → v3',()=>{
  for(const e of s.reports.flatMap(r=>r.events))delete e.goal
  const old={...s,version:2,award:{...s.award,change:0},milestones:[true,true,true]}
  const next=migrate(old)
- expect(next).toMatchObject({version:3,seed:old.seed,gems:370,coins:old.coins,stamina:100,award:{change:1,gems:0}})
+ expect(next).toMatchObject({version:4,seed:old.seed,gems:370,coins:old.coins,stamina:100,award:{change:1,gems:0}})
  expect(next.results.filter(f=>f.league<3)).toEqual(old.results)
  expect(next.reports).toEqual(old.reports)
  expect(next.results).toHaveLength(296)
@@ -382,7 +382,7 @@ describe('v2 → v3',()=>{
   pity:g.pity,captain:g.captain,milestones:[false,false,false],award:null,
  }
  const fromV1=migrate(v1)
- expect(fromV1.version).toBe(3)
+ expect(fromV1.version).toBe(4)
  expect(fromV1.arena.rank).toBe(100)
  expect(fromV1.arena.ladder).toEqual(createLadder(100))
  expect(fromV1.arena.ladder[99]).toBe(0)

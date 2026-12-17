@@ -1,5 +1,6 @@
 import type {MatchEvent,Team} from '../types'
 import {replayFrame,resolveGoalClip,templates} from '../engine/goalReplay'
+import {formatPitchName} from '../engine/matchFlavor'
 
 function Marker({team,x,y,n,star=false}:{team:Team;x:number;y:number;n:number;star?:boolean}){
  return <g className="marker" transform={'translate('+x+' '+y+')'}>
@@ -41,9 +42,9 @@ export function Pitch2D({home,away,event,time,goal,elapsed}:{home:Team;away:Team
  {frame.fire>0&&<path d={frame.arc} stroke="#ffe08c" strokeWidth=".83" fill="none" className="shot"/>}
  <Ball x={frame.ball[0]} y={frame.ball[1]}/>
  </g>:<>
- {[home,visitors].map((t,j)=>[[9,32],[22,11],[20,24],[20,40],[22,53],[33,15],[34,32],[33,49],[44,10],[44,29],[44,54]].map(([x,y],i)=><Marker key={j+'-'+i} team={t} n={i+1} x={(j?100-x!:x!)+drift*(i?.24:0)+Math.sin(time/900+i)*1.5} y={y!+wave*1.5}/>))}
+ {[home,visitors].map((t,j)=>[[9,32],[22,11],[20,24],[20,40],[22,53],[33,15],[34,32],[33,49],[44,10],[44,29],[44,54]].map(([x,y],i)=><Marker key={j+'-'+i} team={t} n={t.lineup[10-i]?.shirtNo??i+1} x={(j?100-x!:x!)+drift*(i?.24:0)+Math.sin(time/900+i)*1.5} y={y!+wave*1.5}/>))}
  <Ball x={50+drift+wave*2} y={event.kind==='corner'?5:32+wave*4}/>
  </>}
- {frame&&frame.progress>=.72&&<g><rect x="30" y="1" width="40" height="7" rx="3" fill="#061b22cf"/><text textAnchor="middle" x="50" y="6" fontSize="4" fontWeight="bold" fill="#ffe09a">GOAL · {clip?.scorer.name}</text></g>}
+ {frame&&frame.progress>=.72&&<g><rect x="26" y="1" width="48" height="7" rx="3" fill="#061b22cf"/><text textAnchor="middle" x="50" y="6" fontSize="3.8" fontWeight="bold" fill="#ffe09a">GOAL · #{clip?.scorer.number} {clip?formatPitchName(clip.scorer.name):''}</text></g>}
  </svg></section>
 }

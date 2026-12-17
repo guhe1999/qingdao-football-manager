@@ -52,9 +52,11 @@ export function Live({
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [clock, finish])
-  const matchTeam = (id: number) => (r.league < 0 && id !== 0 ? arenaPlayerTeam(id) : team(g, id))
+  const matchTeam = (id: number) => (r.league < 0 && id !== 0 ? arenaPlayerTeam(id, g.club.name) : team(g, id))
   const home = matchTeam(r.home),
     away = matchTeam(r.away)
+  const opponentTeam = r.home === 0 ? away : home
+  const venueLabel = r.league < 0 ? '白沙湾足球基地' : home.stadium
   const feed = visible(r.events, time),
     last = feed.at(-1)!,
     stats = last.stats
@@ -75,7 +77,7 @@ export function Live({
  },[goal,manual,our])
  return <section className="live">
  <header className="panel scoreboard">
- <div className="spread"><span>{history?'战报回放':r.league<0?'排名赛 · 中立场':leagueNames[r.league]+' · 第 '+r.round+' 轮'}</span><div className="spread"><button className="mute" aria-label={prefs.muted?"取消静音":"静音"} onClick={()=>audio.change("muted")}>{prefs.muted?<VolumeX/>:<Volume2/>}</button><b className="clock">{minute}′</b></div></div>
+ <div className="spread"><span>{history?'战报回放':r.league<0?'排名赛 · 白沙湾基地':leagueNames[r.league]+' · R'+r.round} · {venueLabel}{opponentTeam.coach?' · '+opponentTeam.coach:''}</span><div className="spread"><button className="mute" aria-label={prefs.muted?"取消静音":"静音"} onClick={()=>audio.change("muted")}>{prefs.muted?<VolumeX/>:<Volume2/>}</button><b className="clock">{minute}′</b></div></div>
  <div className="scores"><Crest club={home}/><strong>{home.name}</strong><b>{stats.goals.join(' - ')}</b><strong>{away.name}</strong><Crest club={away}/></div>
  <small className={c<1?'red':'green'}>{r.styles[our]} · {c===1?'战术相同':c>1?'战术克制 +12%':'被克制 −6%'}</small>
  </header>
@@ -114,7 +116,7 @@ export function Summary({
   const [a, b] = r.events.at(-1)!.stats.goals,
     result = r.home ? b - a : a - b
   if(arena&&reward){
-   const rival=arenaPlayerTeam(r.away)
+   const rival=arenaPlayerTeam(r.away,g.club.name)
    return <Modal><Trophy className="gold"/><h2>{reward.won?'挑战成功':'挑战失利'} · #{g.arena.rank}</h2>
   <h3>{g.club.name} {a} : {b} {rival.name}</h3>
   {reward.swapped?<p className="green">与 {rival.name} 互换排名：#{reward.prevRank} → #{g.arena.rank}</p>:reward.won&&g.arena.rank===1?<p className="gold">卫冕切磋获胜 · 稳居榜首 #1</p>:null}
@@ -164,6 +166,11 @@ export function Summary({
                 <span>
                   主场门票 <b>+{award.ticket} 币</b>
                 </span>
+                {award.flavorBonus && award.flavorBonus > 0 ? (
+                  <span className="gold">
+                    {award.flavorLabel ?? '焦点票房'} <b>+{award.flavorBonus} 币</b>
+                  </span>
+                ) : null}
               </>
             )}
             <span>

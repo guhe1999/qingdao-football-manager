@@ -17,7 +17,7 @@ import {
 import { best, counter, effective, fit, rows, team } from '../src/engine/rating'
 import { simulate, duration } from '../src/engine/matchSimulator'
 import { draw,play } from './helpers'
-import { prospect, refresh, refreshCost, sign, softChance } from '../src/engine/scoutEngine'
+import { claimScout, dispatchScout, prospect, refresh, refreshCost, sign, softChance } from '../src/engine/scoutEngine'
 import { train, value } from '../src/engine/progression'
 import { ReplayController, visible } from '../src/state/replayController'
 import { migrate } from '../src/state/persistence/migrations'
@@ -36,7 +36,7 @@ describe('阵容和比赛', () => {
     expect(fit('ATK', 'MID')).toBe(0.85)
     expect(fit('ATK', 'DEF')).toBe(0.55)
     expect(fit('DEF', 'GK')).toBe(0.55)
-    expect(team(g, 23)).toMatchObject({ name: '城阳青春飓风', ovr: 1150, stadium: '青春足球场' })
+    expect(team(g, 23)).toMatchObject({ name: '青岛半岛', ovr: 1150, stadium: '白沙湾足球基地' })
   })
   it.each(formations)('最优上阵 %s 无可增益的单次交换', (f) => {
     const roster = best(g.roster, f),
@@ -147,9 +147,11 @@ describe('球探、市场和成长', () => {
     expect(softChance(19)).toBe(7)
   })
   it.each(['elite', 'legend', 'community'] as const)('%s 重复球员转徽章', (pool) => {
-    const rich = { ...g, coins: 50000, captain: true, milestones: [true, false, false] }
-    const p = draw(rich, pool, 1)!.rewards[0]!.player
-    const result = draw({ ...rich, roster: g.roster.concat(p) }, pool, 1)!
+    const rich = { ...g, coins: 50000, captain: true, milestones: [true, false, false, false, false] }
+    const dispatched = dispatchScout(rich, pool, 1, rich.clockFloorMs)
+    const p = dispatched.scout.tasks[pool]!.players[0]!
+    const withExisting = { ...dispatched, roster: dispatched.roster.concat(p) }
+    const result = claimScout(withExisting, pool, dispatched.scout.tasks[pool]!.completesAtMs)!
     expect(result.game.roster).toHaveLength(17)
     expect(result.game.badges).toBe([1, 2, 6, 18, 50][grades.indexOf(p.grade)])
   })
@@ -210,7 +212,8 @@ describe('联赛与存档', () => {
   })
   it('全败保底收入与升级、降级、一次性奖金', () => {
     const lost = season(g, false)
-    expect(lost.coins - g.coins).toBe(11400)
+    // 基础保底 11400 + 同区市德比(+15%)与啤酒节夜赛(+20%, 不叠加)票房加成 540 = 11940
+    expect(lost.coins - g.coins).toBe(11940)
     expect(lost.free).toBe(18)
     const won = season(g, true)
     expect(won.award?.milestone).toBe(6000)
@@ -268,7 +271,7 @@ describe('联赛与存档', () => {
     const s = settle(g, preview(g))
     expect(migrate(JSON.parse(JSON.stringify(s)))).toEqual(s)
     for (const patch of [
-      { version: 4 },
+      { version: 5 },
       { version: 0 },
       { coins: -5 },
       { roster: [prospect(0, 0, 'ATK')] },

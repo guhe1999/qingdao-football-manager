@@ -1,8 +1,9 @@
 import {Fragment,useEffect,useState} from 'react'
-import {Crown,Info,ListOrdered,RefreshCw,ChevronRight,Play,Trophy} from 'lucide-react'
+import {Crown,Flame,Info,ListOrdered,MapPin,RefreshCw,ChevronRight,Play,Trophy} from 'lucide-react'
 import {leagueNames,leagueShorts} from '../data'
 import {byeOf,fixtures,leagueOf,maxRounds,roundsOf,table} from '../engine/leagueScheduler'
 import {counter,team} from '../engine/rating'
+import {ambientWeather,matchFlavor} from '../engine/matchFlavor'
 import {allowance,allowances,arenaEntryAt,arenaJoinedLabel,buyTries,eligibleRanks,getArenaCooldownMs,leaderboardEntries,rivals,shuffleRivals} from '../engine/arena'
 import {nowMs} from '../state/clock'
 import {commit} from '../state/gameStore'
@@ -21,18 +22,20 @@ function Preparation({g,start}:{g:SaveGame;start:()=>void}){
  const l=leagueOf(g),done=g.round>maxRounds(g)
  const f=fixtures(g.divisions[l]!,g.round).find(m=>!m.home||!m.away)
  const me=team(g,0),opponent=f&&team(g,f.home||f.away)
+ const host=f&&team(g,f.home),awayTeam=f&&team(g,f.away)
  const c=opponent?counter(me.style,opponent.style):1
+ const flavor=host&&awayTeam?matchFlavor(host,awayTeam,g.round,l):null
  return <section className="prep panel">
  <strong className="round">{leagueNames[l]} · {done?'赛季收官':'第 '+g.round+' 轮'}</strong>
- {opponent&&f?<><button className="duel" aria-label="对手四线对比" onClick={()=>open(true)}>
- {[team(g,f.home),team(g,f.away)].map((t,i)=><div key={i} className="duelTeam"><Crest club={t}/><span><strong>{t.name}</strong><small>OVR {t.ovr}{t.id!==0&&<ChevronRight/>}</small></span></div>)}
+ {opponent&&f&&host&&awayTeam?<><small className="prepVenue"><MapPin size={12}/> {host.stadium}{opponent.coach?' · 主帅 '+opponent.coach:' · '+ambientWeather(g.seed+g.round)}</small><button className="duel" aria-label="对手四线对比" onClick={()=>open(true)}>
+ {[host,awayTeam].map((t,i)=><div key={i} className="duelTeam"><Crest club={t}/><span><strong>{t.name}</strong><small>OVR {t.ovr}{t.id!==0&&<ChevronRight/>}</small></span></div>)}
  <b>VS</b></button>
  <div className="prepIntel">
- <span className="intelChip">{!f.home?'主场 +3%':'客场'}</span>
- <span className="intelChip">{opponent.style}</span>
- <span className={'intelChip '+(c<1?'red':c>1?'green':'')}>{c===1?'战术相同':c>1?'我方克制 +12%':'被克制 −6%'}</span>
+ {flavor?<span className="intelChip goldChip"><Flame size={12}/> {flavor.label} +{Math.round(flavor.bonusRate*100)}%</span>:<span className="intelChip">{!f.home?'主场 +3%':'客场'}</span>}
+ {flavor?<span className="intelChip">{!f.home?'主场 +3%':'客场'}</span>:<span className="intelChip">{opponent.style}</span>}
+ <span className={'intelChip '+(c<1?'red':c>1?'green':'')}>{c===1?'战术相同':c>1?'克制 +12%':'被克 −6%'}</span>
  </div>
- {details&&<Modal close={()=>open(false)}><h2>四线战力对比</h2><p>{me.name} 对阵 {opponent.name}</p><Lines me={me} opponent={opponent}/><p>{me.style} · {opponent.style} {team(g,f.home).stadium}</p></Modal>}</>:<p className="prepEmpty">{done?'本赛季最终排名 #'+g.award?.rank:'轮空休整 · 推进可获社区免费次数'}</p>}
+ {details&&<Modal close={()=>open(false)}><h2>四线战力对比</h2><p>{me.name} 对阵 {opponent.name}</p><Lines me={me} opponent={opponent}/><p>{me.style} · {opponent.style} · {host.stadium}{opponent.coach?' · 主帅 '+opponent.coach:''}</p></Modal>}</>:<p className="prepEmpty">{done?'本赛季最终排名 #'+g.award?.rank:'轮空休整 · 推进可获社区免费次数'}</p>}
  <button className="primary kickoffBtn" onClick={start}>{done?'赛季颁奖总结':!f?'轮空推进 0⚡':g.stamina<10?'精力不足 · 恢复精力':'开始比赛 -10⚡'}</button>
  </section>
 }
@@ -123,6 +126,6 @@ export function Arena({g,start}:{g:SaveGame;start:(rank:number)=>void}){
  <button className={cooling?'secondary cooldownBtn':'primary'} disabled={!a.triesLeft||cooling} onClick={()=>start(rank)}>{cooling?'冷却 '+formatCooldown(cooldownMs):a.rank===1?'切磋':'挑战'}</button></article>})}</div>
  <button className="secondary" disabled={!canShuffle} onClick={()=>commit(c=>shuffleRivals(c,nowMs()))}><RefreshCw/> {canShuffle?'刷新对手（免费）':a.rank===1?'卫冕切磋 · #2~#5':'已展示全部可挑战对手'}</button>
  {ladderOpen&&<LadderModal g={g} now={effectiveNow} close={()=>setLadderOpen(false)}/>}
- {rules&&<Modal close={()=>open(false)}><h2>排名赛奖励</h2><p>独立 100 席排位 · 仅可挑战自己前 10 名 · 击败后与对手真实互换名次。</p><p>同一对手挑战后需冷却 30 分钟，冷却期间可挑战前 10 名内其他对手。</p><p>中立场 · 平局点球决胜 · 不消耗精力。胜得 600～3,000 币和 5 钻，负得 300 币。</p><h3>历史首次突破 · 纯逐名次累计 408 钻</h3><p>每名奖励（金币 / 钻石）<br/>99～51 150 / 2 · 50～11 400 / 4 · 10～1 1,500 / 15</p><h3>每日 12:00 津贴</h3>{allowances.map(([rank,coins,gems],i)=>{const max=i?allowances[i-1]![0]-1:100;return <div className="spread" key={rank}><span>#{max===rank?rank:max+'～'+rank}</span><b>{coins} 币 + {gems} 钻</b></div>})}</Modal>}
+ {rules&&<Modal close={()=>open(false)}><h2>排名赛奖励</h2><p>独立 100 席排位 · 仅可挑战自己前 10 名 · 击败后与对手真实互换名次。</p><p>同一对手挑战后需冷却 30 分钟，冷却期间可挑战前 10 名内其他对手。</p><p>白沙湾足球基地（中立场）· 平局点球决胜 · 不消耗精力。胜得 600～3,000 币和 5 钻，负得 300 币。</p><h3>历史首次突破 · 纯逐名次累计 408 钻</h3><p>每名奖励（金币 / 钻石）<br/>99～51 150 / 2 · 50～11 400 / 4 · 10～1 1,500 / 15</p><h3>每日 12:00 津贴</h3>{allowances.map(([rank,coins,gems],i)=>{const max=i?allowances[i-1]![0]-1:100;return <div className="spread" key={rank}><span>#{max===rank?rank:max+'～'+rank}</span><b>{coins} 币 + {gems} 钻</b></div>})}</Modal>}
  </div>
 }

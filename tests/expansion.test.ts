@@ -66,16 +66,16 @@ function finishSeason(initial: SaveGame, force?: 'win' | 'loss'): SaveGame {
 }
 
 describe('扩军 41 队与 9/8/8/8/8 赛程不变量', () => {
-  it('原生 24 队完整保留，id=24 市南栈桥入丙级，全量防撞名与市南双回合德比', () => {
+  it('原生 24 队槽位保留，id=24 市南栈桥海风入丙级，全量防撞名与市南双回合德比', () => {
     const g = start()
-    expect(g.version).toBe(3)
+    expect(g.version).toBe(4)
     expect(clubs).toHaveLength(40)
-    expect(clubs[23]).toEqual([0, '市南栈桥', 488])
+    expect(clubs[23]).toEqual([0, '市南栈桥海风', 488])
     expect(team(g, 1).name).toBe('市北海泊河')
-    expect(team(g, 23).name).toBe('城阳青春飓风')
+    expect(team(g, 23).name).toBe('青岛半岛')
     expect(team(g, 24)).toMatchObject({
       id: 24,
-      name: '市南栈桥',
+      name: '市南栈桥海风',
       district: '市南',
       stadium: '天泰体育场',
       ovr: 488,
@@ -88,7 +88,7 @@ describe('扩军 41 队与 9/8/8/8/8 赛程不变量', () => {
     for (const [, clubName] of clubs) {
       expect(clubs.some((c) => c[1] === clubName)).toBe(true)
     }
-    expect(clubs.some((c) => c[1] === '市南栈桥')).toBe(true)
+    expect(clubs.some((c) => c[1] === '市南栈桥海风')).toBe(true)
     expect(clubs.some((c) => c[1] === '市南新军FC')).toBe(false)
 
     // 首季市南双回合德比：第 1 轮主场，第 10 轮客场
@@ -278,7 +278,7 @@ describe('v1 → v2 → v3 迁移、跨季扩军与坏档拦截', () => {
   ])('v1 存档（%s）无缝迁至 v3 并平滑跨季扩军为 9/8/8/8/8', (_, played) => {
     const v1 = buildV1Save(played)
     const v2 = migrate(JSON.parse(JSON.stringify(v1)))
-    expect(v2.version).toBe(3)
+    expect(v2.version).toBe(4)
     expect(v2.divisions.map((d) => d.length)).toEqual([8, 8, 8, 8, 8])
     expect(v2.round).toBe(played + 1)
     expect(maxRounds(v2)).toBe(14)
@@ -305,7 +305,7 @@ describe('v1 → v2 → v3 迁移、跨季扩军与坏档拦截', () => {
     const repo = repository()
     const loaded = await repo.load()
     expect(loaded).not.toBeNull()
-    expect(loaded!.version).toBe(3)
+    expect(loaded!.version).toBe(4)
     expect(loaded!.round).toBe(6)
     expect(loaded!.divisions.map((d) => d.length)).toEqual([8, 8, 8, 8, 8])
   })
@@ -313,7 +313,7 @@ describe('v1 → v2 → v3 迁移、跨季扩军与坏档拦截', () => {
   it('非法版本、越界字段、篡改时钟与非法分组全部拦截', () => {
     const s = settle(start(), preview(start()))
     expect(() => migrate({ ...s, version: 0 })).toThrow()
-    expect(() => migrate({ ...s, version: 4 })).toThrow()
+    expect(() => migrate({ ...s, version: 5 })).toThrow()
     expect(() => migrate({ ...s, award: { ...s.award!, rank: 10 } })).toThrow()
     expect(() =>
       migrate({

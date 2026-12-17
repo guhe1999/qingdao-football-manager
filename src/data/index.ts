@@ -23,7 +23,10 @@ export const venues = [
   '平度奥体中心',
   '莱西体育中心',
 ]
-export const leagues = ['丙', '乙', '甲']
+export const leagueNames = ['青岛丙级', '青岛乙级', '青岛甲级', '青岛超级联赛', '青岛大师联赛'] as const
+export const leagueShorts = ['丙级', '乙级', '甲级', '超级', '大师'] as const
+export const leagueMult = [1, 2, 3, 4.5, 6.5] as const
+export const upperDivisions = () => [[25,26,27,28,29,30,31,32],[33,34,35,36,37,38,39,40]]
 export const clubs: [number, string, number][] = [
   [1, '市北海泊河', 382],
   [8, '平度云山', 405],
@@ -49,6 +52,8 @@ export const clubs: [number, string, number][] = [
   [3, '崂山国信海天', 1080],
   [5, '城阳青春飓风', 1150],
   [0, '市南栈桥', 488],
+[0,'市南浮山湾',1190],[1,'市北台东潮',1230],[2,'李沧虎山魂',1275],[6,'即墨鳌山湾',1320],[7,'胶州上合港',1365],[8,'平度大泽山',1410],[9,'莱西姜山湿地',1455],[4,'西海岸金沙滩',1500],
+[2,'李沧沧口湾',1550],[6,'即墨蓝谷领航',1600],[7,'胶州空港雄鹰',1650],[1,'市北邮轮母港',1705],[5,'城阳靖城荣耀',1760],[4,'西海岸灵山湾',1815],[3,'崂山巨峰之巅',1865],[0,'市南奥帆传奇',1920],
 ]
 export const roles: Role[] = ['ATK', 'MID', 'DEF', 'GK']
 export const positions: Record<Role, string> = { ATK: '前锋', MID: '中场', DEF: '后卫', GK: '门将' }
@@ -119,8 +124,10 @@ export const surnames = '刘宋谢方尹陆白丁苏姜范梁周王夏魏孙李�
 export const given =
   '海涛,远航,飞,鹏,嘉树,凯,志鹏,东,星宇,旭,成,泽,鹏飞,云,晨,浩,一鸣,锋,景明,松'.split(',')
 export const matchPrizes = [400, 750, 1200]
-export const topBonuses = [120000, 80000, 45000, 30000, 20000, 10000, 0, 0]
-export const milestonePrizes = [6000, 18000, 50000]
+export const topBonuses = [[],[],[],[60000,40000,25000,15000],[180000,120000,75000,45000,30000,15000]]
+export const topGems = [[],[],[],[40,25,15,10],[100,60,40,25,15,10]]
+export const milestonePrizes = [6000,18000,36000,75000,150000]
+export const milestoneGems = [50,80,120,180,300]
 export const prices = [120, 460, 1500, 4500, 12500]
 export const badges = [1, 2, 6, 18, 50]
 export const pools: Record<Pool, { name: string; cost: number; odds: number[]; rule: string }> = {
@@ -173,3 +180,5 @@ export const playByPlay = [
   '抢在后卫之前甩头攻门，球飞过横梁。',
   '接到一脚斜长传，小角度挑射击中边网。',
 ]
+
+export const goalTemplates=['wing_cross','through_one_on_one','arc_long_shot','corner_header','counter_one_two','cut_inside_curler'] as const

@@ -1,3 +1,5 @@
+import {audio} from './audio'
+import {anchored} from './clock'
 import { create } from 'zustand'
 import type { SaveGame } from '../types'
 import { DamagedSave, repository, SaveConflict } from './persistence/indexedDbRepo'
@@ -31,6 +33,7 @@ function storageHint(error: unknown) {
 export async function boot() {
   try {
     useGame.setState({ game: await repo.load(), status: 'ready', message: '' })
+    await syncClock()
   } catch (error) {
     if (error instanceof DamagedSave) useGame.setState({ status: 'damaged' })
     else useGame.setState({ status: 'storage', message: '读取存档失败。' + storageHint(error) })
@@ -41,8 +44,12 @@ export async function commit(change: SaveGame | null | ((current: SaveGame) => S
   const { status, pending, game: current } = useGame.getState()
   if (status !== 'ready' && status !== 'damaged') return
   if (typeof change === 'function' && !current) return
-  const game = typeof change === 'function' ? change(current!) : change
+  const game = typeof change === 'function' ? change(anchored(current!)) : change && anchored(change)
   if (game === current && status === 'ready') return
+  if(current&&game&&typeof change==='function'){
+    if(game.coins>current.coins)audio.sound('coins')
+    if(game.gems>current.gems)audio.sound('gems')
+  }
   const writing = repo.save(game)
   useGame.setState({ game, pending: pending + 1, status: 'ready' })
   try {
@@ -58,4 +65,13 @@ export async function commit(change: SaveGame | null | ((current: SaveGame) => S
       pending: 0,
     })
   }
+}
+
+export function syncClock(){
+ const {game,status}=useGame.getState()
+ if(status!=='ready'||!game) return
+ const next=anchored(game)
+ // Avoid writing the entire history on every idle tick.
+ if(next.lastNoonKey!==game.lastNoonKey|| Object.values(game.scout.tasks).some(t=>t && t.completesAtMs>game.clockFloorMs))return commit(next)
+ if(next!==game) useGame.setState({game:next})
 }

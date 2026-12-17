@@ -1,5 +1,5 @@
 import { badges, captains, districts, given, grades, pools, roles, skills, surnames } from '../data'
-import type { Player, Pool, Role, SaveGame } from '../types'
+import type { Player, Pool, Role, SaveGame, ScoutTask } from '../types'
 import { mulberry32, nextSeed, pick } from './rng'
 import { value } from './progression'
 export function prospect(index: number, rarity: number, role: Role): Player {
@@ -21,20 +21,29 @@ export const softChance = (count: number) => Math.min(100, 3 + Math.max(0, count
 export function drawCost(g: SaveGame, pool: Pool, n: 1 | 5) {
   return pool === 'community' ? (g.free > 0 ? 0 : 600) : pools[pool].cost * (n === 5 ? 4.5 : 1)
 }
-export function draw(g: SaveGame, pool: Pool, n: 1 | 5) {
+export const quotaPrices={community:15,elite:25,legend:40}
+export function buyQuota(g:SaveGame,pool:Pool):SaveGame{
+ const fee=quotaPrices[pool],{quotaLeft,buysToday}=g.scout
+ if(g.gems<fee||quotaLeft[pool]>0||(pool==='legend'&&!g.milestones[0])) return g
+ return {...g,gems:g.gems-fee,scout:{...g.scout,quotaLeft:{...quotaLeft,[pool]:5},buysToday:{...buysToday,[pool]:buysToday[pool]+1}}}
+}
+export function scoutDuration(pool:Pool,n:number,debut:boolean){
+ return 1000*(pool==='community'?45:pool==='elite'?debut?10:n===1?90:180:n===1?180:300)
+}
+function replaceTask(g:SaveGame,pool:Pool,task:ScoutTask|null):SaveGame{
+ return {...g,scout:{...g.scout,tasks:{...g.scout.tasks,[pool]:task}}}
+}
+export function dispatchScout(g: SaveGame, pool: Pool, n: 1 | 5,nowMs:number):SaveGame {
   const cost = drawCost(g, pool, n)
   if (
-    g.coins < cost ||
+    g.scout.tasks[pool]|| g.scout.quotaLeft[pool]<n || g.coins < cost ||
     (pool === 'legend' && !g.milestones[0]) ||
     (pool === 'community' && n !== 1)
   )
-    return null
+    return g
   const pity = { ...g.pity },
-    roster = [...g.roster],
-    rewards: { player: Player; duplicate: number }[] = []
-  let seed = g.seed,
-    captain = g.captain,
-    tokens = g.badges
+    players:Player[]=[]
+  let seed=g.seed,captain=g.captain
   for (let i = 0; i < n; i++) {
     seed = nextSeed(seed)
     const rng = mulberry32(seed)
@@ -59,26 +68,40 @@ export function draw(g: SaveGame, pool: Pool, n: 1 | 5) {
       player = { ...player, name: captains[d]!, base: 68, role: 'ATK', skill: skills[d]! }
       captain = true
     }
-    const duplicate = roster.some((p) => p.name === player.name) ? badges[tier]! : 0
-    if (duplicate) tokens += duplicate
-    else roster.push(player)
-    rewards.push({ player, duplicate })
+    players.push(player)
   }
-  return {
-    game: {
-      ...g,
-      seed,
-      roster,
-      coins: g.coins - cost,
-      free: g.free - Number(pool === 'community' && g.free > 0),
-      badges: tokens,
-      captain,
-      pity,
-    },
-    rewards,
-  }
+  const debut=pool==='elite'&&!g.captain
+  const durationMs=scoutDuration(pool,n,debut),clockFloorMs=Math.max(nowMs,g.clockFloorMs)
+  return replaceTask({...g,seed,captain,pity,clockFloorMs,coins:g.coins-cost,
+   free:g.free-Number(pool==='community'&&g.free>0),
+   scout:{...g.scout,quotaLeft:{...g.scout.quotaLeft,[pool]:g.scout.quotaLeft[pool]-n}}
+  },pool,{players,debut,durationMs,completesAtMs:clockFloorMs+durationMs})
 }
-
+export function remaining(g:SaveGame,pool:Pool,nowMs:number){
+ return Math.max(0,(g.scout.tasks[pool]?.completesAtMs??0)-Math.max(nowMs,g.clockFloorMs))
+}
+export function speedPrice(g:SaveGame,pool:Pool,nowMs:number){
+ return g.scout.tasks[pool]?.debut?0:Math.ceil(remaining(g,pool,nowMs)/30000)*{community:2,elite:3,legend:4}[pool]
+}
+export function accelerateScout(g:SaveGame,pool:Pool,nowMs:number):SaveGame{
+ const fee=speedPrice(g,pool,nowMs),task=g.scout.tasks[pool]
+ if(!task||!remaining(g,pool,nowMs)||g.gems<fee)return g
+ const clockFloorMs=Math.max(g.clockFloorMs,nowMs)
+ return replaceTask({...g,gems:g.gems-fee,clockFloorMs},pool,{...task,completesAtMs:clockFloorMs})
+}
+export function claimScout(g:SaveGame,pool:Pool,nowMs:number){
+ const task=g.scout.tasks[pool]
+ if(!task||remaining(g,pool,nowMs))return null
+ const roster=[...g.roster]
+ let total=g.badges
+ const rewards=task.players.map(player=>{
+ const duplicate=roster.some(p=>p.name===player.name)?badges[grades.indexOf(player.grade)]!:0
+ if(duplicate) total+=duplicate
+ else roster.push(player)
+ return {player,duplicate}
+ })
+ return {game:replaceTask({...g,clockFloorMs:Math.max(nowMs,g.clockFloorMs),roster,badges:total},pool,null),rewards}
+}
 export const refreshCost = (g: SaveGame) => Math.min(1500, 300 * (1 + g.refreshes))
 export function refresh(g: SaveGame, free = false) {
   const fee = free ? 0 : refreshCost(g)

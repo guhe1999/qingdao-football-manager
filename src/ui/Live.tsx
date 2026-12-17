@@ -1,23 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
-import {
-  Pause,
-  Play,
-  FastForward,
-  SkipForward,
-  Radio,
-  Maximize,
-  Minimize,
-  Trophy,
-} from 'lucide-react'
-import type { Report, SaveGame } from '../types'
-import { leagues } from '../data'
-import { counter, team } from '../engine/rating'
-import { duration } from '../engine/matchSimulator'
-import { advance, leagueOf, maxRounds } from '../engine/leagueScheduler'
-import { commit } from '../state/gameStore'
-import { ReplayController, visible } from '../state/replayController'
-import { Crest } from './Art'
-import { Modal } from './Management'
+import {audio,useAudio} from '../state/audio'
+import {Volume2,VolumeX} from 'lucide-react'
+import {useEffect,useRef,useState} from 'react'
+import {Trophy} from 'lucide-react'
+import type {MatchEvent,Report,SaveGame} from '../types'
+import {leagueNames} from '../data'
+import {counter,team} from '../engine/rating'
+import {duration} from '../engine/matchSimulator'
+import {replayLength} from '../engine/goalReplay'
+import {advance,leagueOf,maxRounds} from '../engine/leagueScheduler'
+import type {ArenaReport,arenaReward} from '../engine/arena'
+import {commit} from '../state/gameStore'
+import {ReplayController,visible} from '../state/replayController'
+import {Crest} from './Art'
+import {Pitch2D} from './Pitch2D'
+import {Modal} from './Management'
 export function Live({
   g,
   r,
@@ -29,11 +25,17 @@ export function Live({
   history: boolean
   finish: () => void
 }) {
+  const prefs=useAudio()
+  useEffect(()=>{
+    audio.setTrack('live')
+    audio.sound('start')
+    return ()=>audio.setTrack('lobby')
+  },[])
   const [clock] = useState(() => new ReplayController(performance.now()))
   const [time, set] = useState(0),
     [speed, setSpeed] = useState<1 | 3 | 6>(1),
     [paused, pause] = useState(false),
-    [expanded, expand] = useState(false)
+    [manual,replay]=useState<{event:MatchEvent;at:number}|null>(null)
   const finished = useRef(false)
   useEffect(() => {
     let frame = 0
@@ -43,6 +45,7 @@ export function Live({
       if (value < duration) frame = requestAnimationFrame(tick)
       else if (!finished.current) {
         finished.current = true
+        audio.sound('end')
         finish()
       }
     }
@@ -62,148 +65,46 @@ export function Live({
     setSpeed(s)
     pause(false)
   }
-  return (
-    <section className={'live ' + (expanded ? 'expanded' : '')}>
-      <header className="spread">
-        <h1>
-          青岛<span className="green">足球</span>经理
-        </h1>
-        <div className="flex items-center gap-4">
-          <span className="red">
-            <Radio size={19} /> {history ? '战报回放' : '文字直播'}
-          </span>
-          <button className="icon" aria-label="切换宽屏" onClick={() => expand(!expanded)}>
-            {expanded ? <Minimize /> : <Maximize />}
-          </button>
-        </div>
-      </header>
-      <main>
-        <div className="scoreboard">
-          <span className="clock">{minute}′</span>
-          <div className="scoreTeam">
-            <Crest club={home} />
-            <b>{home.name}</b>
-          </div>
-          <div className="score">{stats.goals.join(' : ')}</div>
-          <div className="scoreTeam away">
-            <b>{away.name}</b>
-            <Crest club={away} />
-          </div>
-          <p>
-            主场 · {home.stadium} · 青岛{leagues[r.league]}级 第 {r.round} 轮
-          </p>
-          <span className={'matchup ' + (c < 1 ? 'bad' : '')}>
-            {r.styles[our]} {c === 1 ? '· 战术相同' : c > 1 ? '克制生效 +12%' : '受到克制 -6%'}
-          </span>
-        </div>
-        <div className="panel controls">
-          <div className="buttons">
-            <button
-              onClick={() => {
-                clock.change(performance.now(), paused ? speed : 0)
-                pause(!paused)
-              }}
-            >
-              {paused ? <Play /> : <Pause />}
-              {paused ? '继续' : '暂停'}
-            </button>
-            {([1, 3, 6] as const).map((s, i) => (
-              <button
-                className={speed === s ? 'active goldEdge' : ''}
-                key={s}
-                onClick={() => switchSpeed(s)}
-              >
-                {s === 1 ? <Play /> : <FastForward />}
-                {s}x<span> ({[60, 20, 10][i]}秒)</span>
-              </button>
-            ))}
-            <button onClick={() => clock.skip()}>
-              <SkipForward />
-              跳过至终场
-            </button>
-          </div>
-          <div className="timeline">
-            <div style={{ width: (time / duration) * 100 + '%' }} />
-            {feed
-              .filter((e) => e.kind === 'goal')
-              .map((e) => (
-                <b key={e.minute} style={{ left: (e.minute / 90) * 100 + '%' }}>
-                  ⚽<small>{e.minute}′</small>
-                </b>
-              ))}
-            <span>0′</span>
-            <span>90′</span>
-          </div>
-        </div>
-        <div className="liveGrid">
-          <div className="panel feed">
-            <h2>
-              <i />
-              实时文字播报
-            </h2>
-            <div className="events">
-              {feed
-                .slice()
-                .reverse()
-                .map((e) => (
-                  <article key={e.virtualTimeMs} className={e.kind + ' side' + e.side}>
-                    <b>{e.minute}′</b>
-                    <span>{e.text}</span>
-                  </article>
-                ))}
-            </div>
-          </div>
-          <div className="liveSide">
-            <div className="panel stats">
-              <h2>实时比赛数据</h2>
-              {(['possession', 'shots', 'target', 'corners', 'cards'] as const).map((k, i) => {
-                const [a, b] = stats[k]
-                return (
-                  <div key={k}>
-                    <div className="spread">
-                      <b>
-                        {a}
-                        {!i ? '%' : ''}
-                      </b>
-                      {['控球率', '射门', '射正', '角球', '黄牌'][i]}
-                      <b>
-                        {b}
-                        {!i ? '%' : ''}
-                      </b>
-                    </div>
-                    <div className="statbar">
-                      <i style={{ width: (a + b ? a / (a + b) : 0.5) * 100 + '%' }} />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-            <div className="panel ratings">
-              <h2>本场关键球员评分</h2>
-              <div>
-                {last.ratings.map((q) => (
-                  <div key={q.name}>
-                    <strong>{q.name}</strong>
-                    <b>{q.score.toFixed(1)}</b>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </main>
-    </section>
-  )
+
+ const goals=feed.filter(e=>e.kind==='goal')
+ const goal=manual&&time-manual.at<replayLength?manual.event:goals.slice().reverse().find(e=>time-e.virtualTimeMs<=replayLength)
+ const elapsed=time-(manual&&goal===manual.event?manual.at:goal?.virtualTimeMs??0)
+ useEffect(()=>{
+ if(goal)audio.sound(goal.side===our?'home':'away')
+ },[goal,manual,our])
+ return <section className="live">
+ <header className="panel scoreboard">
+ <div className="spread"><span>{history?'战报回放':r.league<0?'排名赛 · 中立场':leagueNames[r.league]+' · 第 '+r.round+' 轮'}</span><div className="spread"><button className="mute" aria-label={prefs.muted?"取消静音":"静音"} onClick={()=>audio.change("muted")}>{prefs.muted?<VolumeX/>:<Volume2/>}</button><b className="clock">{minute}′</b></div></div>
+ <div className="scores"><Crest club={home}/><strong>{home.name}</strong><b>{stats.goals.join(' - ')}</b><strong>{away.name}</strong><Crest club={away}/></div>
+ <small className={c<1?'red':'green'}>{r.styles[our]} · {c===1?'战术相同':c>1?'战术克制 +12%':'被克制 −6%'}</small>
+ </header>
+ <Pitch2D home={home} away={away} event={last} time={time} goal={goal} elapsed={elapsed}/>
+ <div className="controls panel">
+ <div className="buttons">{([1,3,6] as const).map(s=><button className={speed===s&&!paused?'active':''} key={s} onClick={()=>switchSpeed(s)}>{s}x</button>)}
+ <button onClick={()=>{clock.change(performance.now(),paused?speed:0);pause(!paused)}}>{paused?'继续':'暂停'}</button>
+ <button onClick={()=>clock.skip()}>跳过</button></div>
+ <div className="timeline"><i style={{width:time/duration*100+'%'}}/></div>
+ <div className="chips">{!goals.length&&<small>进球后可点选回放</small>}{goals.map(e=><button key={e.minute} onClick={()=>replay({event:e,at:time})}>⚽ {e.minute}′</button>)}</div>
+ </div>
+ <div className="panel feed">{feed.slice(-4).reverse().map(e=><article key={e.virtualTimeMs} className={e.kind}><b>{e.minute}′</b><span>{e.text}</span></article>)}</div>
+ <div className="panel stats">{(['possession','shots','target'] as const).map((key,i)=>{
+ const [a,b]=stats[key]
+ return <div key={key}><div className="spread">{['控球','射门','射正'][i]}<b>{i===0?a+'%':a+' - '+b}</b></div>
+ <div className="statbar"><i style={{width:(a+b?a/(a+b):.5)*100+'%'}}/></div></div>
+ })}</div>
+ </section>
 }
 export function Summary({
   g,
   r,
-  history,
+  history,arena,reward,
   exit,
 }: {
   g: SaveGame
   r: Report
   history: boolean
+  arena:ArenaReport|undefined
+  reward:ReturnType<typeof arenaReward>|undefined
   exit: (n: number) => void
 }) {
   const award = g.award,
@@ -211,7 +112,13 @@ export function Summary({
     byeEnd = season && award?.match === 0 && award?.ticket === 0
   const [a, b] = r.events.at(-1)!.stats.goals,
     result = r.home ? b - a : a - b
-  return (
+  if(arena&&reward)return <Modal><Trophy className="gold"/><h2>{reward.won?'挑战成功':'挑战失利'} · #{g.arena.rank}</h2>
+ <h3>{g.club.name} {a} : {b} {team(g,r.away).name}</h3>
+ {arena.penalties&&<p>点球决胜 · {arena.penalties.rounds} 轮 · {arena.penalties.score.join(' : ')}</p>}
+ <p>共获得 {reward.coins} 币 · {reward.gems} 钻</p>
+ {reward.bonus.gems>0&&<p className="gold">含首次突破 +{reward.bonus.coins} 币 · +{reward.bonus.gems} 钻</p>}
+ <button className="primary" onClick={()=>exit(3)}>返回排名赛</button></Modal>
+ return (
     <Modal>
       <Trophy size={44} className="gold mx-auto" />
       <h2>
@@ -270,7 +177,7 @@ export function Summary({
           {season && (
             <>
               <h3>
-                青岛{leagues[leagueOf(g)]}级 · 第 {award.rank} 名 ·{' '}
+                {leagueNames[leagueOf(g)]} · 第 {award.rank} 名 ·{' '}
                 {award.change > 0
                   ? '成功升级'
                   : award.change < 0
@@ -280,14 +187,14 @@ export function Summary({
                       : '保级'}
               </h3>
               <p>
-                排名奖励 +{award.bonus} 币{' '}
+                排名奖励 +{award.bonus} 币 · 钻石 +{award.gems}{' '}
                 {award.milestone > 0 && ` · 首次里程碑 +${award.milestone} 币`}
               </p>
               <button
                 className="primary"
                 onClick={() => {
-                  commit(advance(g))
-                  exit(1)
+                  commit(advance)
+                  exit(2)
                 }}
               >
                 开启下一赛季
@@ -297,23 +204,23 @@ export function Summary({
         </>
       )}
       {!byeEnd && (
-        <details className="finalEvents">
+        <><div className="spread">{r.events.at(-1)!.ratings.map(p=><span key={p.name}>{p.name} {p.score.toFixed(1)}</span>)}</div><details className="finalEvents">
           <summary>全场解说 · {r.events.length} 条</summary>
           {r.events.map((e) => (
             <p key={e.virtualTimeMs}>
               {e.minute}′ {e.text}
             </p>
           ))}
-        </details>
+        </details></>
       )}
       <button
         className={season ? 'secondary' : 'primary'}
-        onClick={() => exit(history || season ? 2 : 1)}
+        onClick={() => exit(2)}
       >
-        {history || season ? '返回联赛榜单' : '返回阵容战术'}
+        返回联赛
       </button>
       {!history && !season && (
-        <button className="secondary" onClick={() => exit(3)}>
+        <button className="secondary" onClick={() => exit(4)}>
           前往球探招募
         </button>
       )}

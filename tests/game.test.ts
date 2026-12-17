@@ -16,7 +16,8 @@ import {
 } from '../src/engine/leagueScheduler'
 import { best, counter, effective, fit, rows, team } from '../src/engine/rating'
 import { simulate, duration } from '../src/engine/matchSimulator'
-import { draw, prospect, refresh, refreshCost, sign, softChance } from '../src/engine/scoutEngine'
+import { draw,play } from './helpers'
+import { prospect, refresh, refreshCost, sign, softChance } from '../src/engine/scoutEngine'
 import { train, value } from '../src/engine/progression'
 import { ReplayController, visible } from '../src/state/replayController'
 import { migrate } from '../src/state/persistence/migrations'
@@ -187,7 +188,7 @@ function season(initial: SaveGame, win: boolean) {
     const r = preview(s)
     const goals: Pair = (r.home === 0) === win ? [5, 0] : [0, 5]
     r.events.at(-1)!.stats.goals = goals
-    s = settle(s, r)
+    s = settle({...s,stamina:100}, r)
   }
   return s
 }
@@ -204,7 +205,7 @@ describe('联赛与存档', () => {
     expect(new Set(games9.flat().map((f) => f.home + '-' + f.away)).size).toBe(72)
     const r = preview(g),
       next = settle(g, r)
-    expect(next.results).toHaveLength(12)
+    expect(next.results).toHaveLength(20)
     expect(settle(next, r)).toBe(next)
   })
   it('全败保底收入与升级、降级、一次性奖金', () => {
@@ -220,8 +221,12 @@ describe('联赛与存档', () => {
     expect(next.award?.milestone).toBe(18000)
     const top = season(advance(next), true)
     expect(leagueOf(top)).toBe(2)
-    expect(top.award?.milestone).toBe(50000)
-    expect(season(advance(top), true).award?.milestone).toBe(0)
+    expect(top.award?.milestone).toBe(36000)
+ const pro=season(advance(top),true)
+ expect(pro.award).toMatchObject({milestone:75000,gems:220,bonus:87000})
+ const master=season(advance(pro),true)
+ expect(master.award).toMatchObject({milestone:150000,gems:400,bonus:219000,change:0})
+ expect(season(advance(master),true).award).toMatchObject({milestone:0,gems:100,bonus:219000})
   })
   it('十季循环、滚动 50 份战报、无负债或非有限值', () => {
     let s = start()
@@ -232,7 +237,7 @@ describe('联赛与存档', () => {
         if (isPlayerBye(s)) {
           s = settleBye(s)
         } else {
-          s = settle(s, preview(s))
+          s = play(s, preview(s))
           totalPlayed++
         }
         s = draw(s, 'community', 1)!.game
@@ -241,16 +246,16 @@ describe('联赛与存档', () => {
         expect(s.coins).toBeGreaterThanOrEqual(0)
         expect(team(s, 0).ovr).toBeGreaterThan(0)
       }
-      expect(s.results).toHaveLength(184)
+      expect(s.results).toHaveLength(296)
       expect(s.reports).toHaveLength(Math.min(totalPlayed, 50))
       const updated = advance(migrate(JSON.parse(JSON.stringify(s))))
-      expect(updated.divisions.map((d) => d.length)).toEqual([9, 8, 8])
-      for (const l of [0, 1, 2]) {
+      expect(updated.divisions.map((d) => d.length)).toEqual([9, 8, 8, 8, 8])
+      for (const l of [0, 1, 2,3,4]) {
         const ids = table(s, l)
         expect(updated.divisions[l]!.filter((id) => s.divisions[l]!.includes(id))).toHaveLength(
-          l === 0 ? 7 : l === 1 ? 4 : 6,
+          l === 0 ? 7 : l < 4 ? 4 : 6,
         )
-        if (l < 2)
+        if (l < 4)
           expect(updated.divisions[l + 1]).toEqual(
             expect.arrayContaining(ids.slice(0, 2).map((t) => t.id)),
           )
@@ -263,7 +268,7 @@ describe('联赛与存档', () => {
     const s = settle(g, preview(g))
     expect(migrate(JSON.parse(JSON.stringify(s)))).toEqual(s)
     for (const patch of [
-      { version: 3 },
+      { version: 4 },
       { version: 0 },
       { coins: -5 },
       { roster: [prospect(0, 0, 'ATK')] },

@@ -102,8 +102,11 @@ export function team(g: SaveGame, id: number): Team {
     for (const r of roles) lines[r] = Math.round(lines[r] / slots.filter((s) => s === r).length)
     return { ...g.club, id, style: g.style, lines, ovr: total, lineup }
   }
-  const [district, name, total] = clubs[id - 1]!,
-    style = styles[id % 3]!
+  return nativeTeam(id)
+}
+export function nativeTeam(id:number, rating?:number):Team {
+  const [district, name, base] = clubs[id - 1]!,
+    total=rating ?? base, style = styles[id % 3]!
   const lineup = rows('4-3-3')
     .flat()
     .map((role, i): Player => ({

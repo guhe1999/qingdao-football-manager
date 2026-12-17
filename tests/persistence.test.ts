@@ -3,14 +3,17 @@ import { del, get, set } from 'idb-keyval'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { newGame } from '../src/engine/leagueScheduler'
 import { train } from '../src/engine/progression'
-import { draw } from '../src/engine/scoutEngine'
+import { draw } from './helpers'
+import {anchored} from '../src/state/clock'
 import { boot, commit, useGame } from '../src/state/gameStore'
 import { repository, SaveConflict, summary } from '../src/state/persistence/indexedDbRepo'
 
 const key = 'qdfm.v1'
-const game = newGame({ district: '市南', name: '海鸥', colors: ['#00f0fe', '#fef0af'] }, 749)
+const instant=new Date(2026,5,5,15).getTime()
+const game = anchored(newGame({ district: '市南', name: '海鸥', colors: ['#00f0fe', '#fef0af'] }, 749),instant)
 
 beforeEach(async () => {
+  vi.spyOn(Date,'now').mockReturnValue(instant)
   await del(key)
   useGame.setState(useGame.getInitialState())
 })

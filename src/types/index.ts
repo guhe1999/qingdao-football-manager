@@ -47,7 +47,14 @@ export interface Stats {
 }
 export type Kind =
   'start' | 'half' | 'end' | 'goal' | 'save' | 'corner' | 'yellow' | 'skill' | 'attack'
+export type GoalTemplate = 'wing_cross' | 'through_one_on_one' | 'arc_long_shot' | 'corner_header' | 'counter_one_two' | 'cut_inside_curler'
+export interface GoalClip {
+  template: GoalTemplate
+  scorer: {name:string; number:number}
+  assist: {name:string; number:number}
+}
 export interface MatchEvent {
+  goal?: GoalClip | undefined
   minute: number
   virtualTimeMs: number
   kind: Kind
@@ -99,4 +106,27 @@ export interface SaveGameV1 extends SaveGameBase {
 export interface SaveGameV2 extends SaveGameBase {
   version: 2
 }
-export type SaveGame = SaveGameV2
+export interface ScoutTask {
+  players: Player[]
+  completesAtMs: number
+  durationMs: number
+  debut: boolean
+}
+export interface Reward {coins:number; gems:number}
+export interface SaveGameV3 extends SaveGameBase {
+  version:3
+  award:(Award & {gems:number}) | null
+  gems:number
+  stamina:number
+  staminaBuysToday:number
+  lastNoonKey:string
+  clockFloorMs:number
+  arena:{rank:number; bestRank:number; triesLeft:number; buysToday:number; rivalSeed:number}
+  scout:{
+    tasks:Record<Pool,ScoutTask|null>
+    quotaLeft:Record<Pool,number>
+    buysToday:Record<Pool,number>
+  }
+  dailyNotice:Reward|null
+}
+export type SaveGame = SaveGameV3

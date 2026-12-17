@@ -17,7 +17,8 @@ import {
   table,
 } from '../src/engine/leagueScheduler'
 import { best, team } from '../src/engine/rating'
-import { draw, refresh, refreshCost } from '../src/engine/scoutEngine'
+import { draw,play } from './helpers'
+import { refresh, refreshCost } from '../src/engine/scoutEngine'
 import { train } from '../src/engine/progression'
 import { migrate } from '../src/state/persistence/migrations'
 import { repository } from '../src/state/persistence/indexedDbRepo'
@@ -30,7 +31,7 @@ function start(name = '市南新军FC', district = '市南', seed = 2026) {
 function buildV1Save(roundsPlayed: number): SaveGameV1 {
   const base = start('市南天泰FC', '市南', 749)
   let s: SaveGame = {
-    ...base,
+    ...base,milestones:[false,false,false],
     divisions: [
       [0, 1, 2, 3, 4, 5, 6, 7],
       [8, 9, 10, 11, 12, 13, 14, 15],
@@ -38,7 +39,7 @@ function buildV1Save(roundsPlayed: number): SaveGameV1 {
     ],
   }
   for (let i = 0; i < roundsPlayed; i++) {
-    s = settle(s, preview(s))
+    s = play(s, preview(s))
   }
   return { ...s, version: 1 }
 }
@@ -58,17 +59,17 @@ function finishSeason(initial: SaveGame, force?: 'win' | 'loss'): SaveGame {
         last.target = [Math.max(last.target[0], goals[0]), Math.max(last.target[1], goals[1])]
         last.shots = [Math.max(last.shots[0], last.target[0]), Math.max(last.shots[1], last.target[1])]
       }
-      s = settle(s, r)
+      s = play(s, r)
     }
   }
   return s
 }
 
-describe('扩军 25 队与 9/8/8 赛程不变量', () => {
+describe('扩军 41 队与 9/8/8/8/8 赛程不变量', () => {
   it('原生 24 队完整保留，id=24 市南栈桥入丙级，全量防撞名与市南双回合德比', () => {
     const g = start()
-    expect(g.version).toBe(2)
-    expect(clubs).toHaveLength(24)
+    expect(g.version).toBe(3)
+    expect(clubs).toHaveLength(40)
     expect(clubs[23]).toEqual([0, '市南栈桥', 488])
     expect(team(g, 1).name).toBe('市北海泊河')
     expect(team(g, 23).name).toBe('城阳青春飓风')
@@ -82,7 +83,7 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
     expect(g.divisions).toEqual([
       [0, 1, 2, 3, 4, 5, 6, 7, 24],
       [8, 9, 10, 11, 12, 13, 14, 15],
-      [16, 17, 18, 19, 20, 21, 22, 23],
+      [16, 17, 18, 19, 20, 21, 22, 23], [25,26,27,28,29,30,31,32],[33,34,35,36,37,38,39,40],
     ])
     for (const [, clubName] of clubs) {
       expect(clubs.some((c) => c[1] === clubName)).toBe(true)
@@ -144,7 +145,7 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
     let s = start()
     for (let r = 1; r <= 5; r++) {
       expect(isPlayerBye(s)).toBe(false)
-      s = settle(s, preview(s))
+      s = play(s, preview(s))
     }
     expect(s.round).toBe(6)
     expect(isPlayerBye(s)).toBe(true)
@@ -176,7 +177,7 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
       change: 0,
       growth: [],
     })
-    expect(afterBye.results).toHaveLength(72)
+    expect(afterBye.results).toHaveLength(120)
     expect(migrate(JSON.parse(JSON.stringify(afterBye)))).toEqual(afterBye)
 
     // 幂等性：重复调用 settleBye 与对轮空调用 settle 均不改变状态
@@ -188,10 +189,10 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
     expect(afterR7.roster[5]!.level).toBe(2)
   })
 
-  it('乙/甲 R14 结束自动补齐丙级 R15..R18，总 results = 184 且丙级每队完赛 16 场', () => {
+  it('乙/甲 R14 结束自动补齐丙级 R15..R18，总 results = 296 且丙级每队完赛 16 场', () => {
     const s1Done = finishSeason(start(), 'win')
     expect(s1Done.round).toBe(19)
-    expect(s1Done.results).toHaveLength(184)
+    expect(s1Done.results).toHaveLength(296)
     expect(s1Done.award?.rank).toBe(1)
     expect(s1Done.award?.bonus).toBe(6600)
 
@@ -201,13 +202,13 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
 
     let s2 = s2Start
     for (let r = 1; r <= 13; r++) {
-      s2 = settle(s2, preview(s2))
-      expect(s2.results).toHaveLength(r * 12)
+      s2 = play(s2, preview(s2))
+      expect(s2.results).toHaveLength(r * 20)
     }
     expect(s2.round).toBe(14)
-    const s2End = settle(s2, preview(s2))
+    const s2End = play(s2, preview(s2))
     expect(s2End.round).toBe(15)
-    expect(s2End.results).toHaveLength(184)
+    expect(s2End.results).toHaveLength(296)
     const cTable = table(s2End, 0)
     expect(cTable).toHaveLength(9)
     cTable.forEach((row) => expect(row.wins + row.draws + row.losses).toBe(16))
@@ -219,17 +220,17 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
     const base = start()
     let s: SaveGame = {
       ...base,
-      divisions: [[1, 2, 3, 0, 4, 5, 6, 7, 24], base.divisions[1]!, base.divisions[2]!],
+      divisions: [[1, 2, 3, 0, 4, 5, 6, 7, 24], ...base.divisions.slice(1)],
     }
     while (s.round < 18) {
-      s = isPlayerBye(s) ? settleBye(s) : settle(s, preview(s))
+      s = isPlayerBye(s) ? settleBye(s) : play(s, preview(s))
     }
     expect(s.round).toBe(18)
     expect(isPlayerBye(s)).toBe(true)
     const beforeCoins = s.coins
     const ended = settleBye(s)
     expect(ended.round).toBe(19)
-    expect(ended.results).toHaveLength(184)
+    expect(ended.results).toHaveLength(296)
     expect(ended.award!.match).toBe(0)
     expect(ended.award!.ticket).toBe(0)
     expect(ended.award!.bonus).toBeGreaterThanOrEqual(1800)
@@ -240,14 +241,14 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
     if (leagueOf(next) === 0) expect(next.divisions[0]![0]).toBe(0)
   })
 
-  it('10 赛季自动仿真 9/8/8 恒定守恒、无负债、50 战报跨季往返校验', () => {
+  it('10 赛季自动仿真 9/8/8/8/8 恒定守恒、无负债、50 战报跨季往返校验', () => {
     let s = start('崂山海浪FC', '崂山', 9988)
     for (let idx = 0; idx < 10; idx++) {
-      expect(s.divisions.map((d) => d.length)).toEqual([9, 8, 8])
-      expect(new Set(s.divisions.flat()).size).toBe(25)
+      expect(s.divisions.map((d) => d.length)).toEqual([9, 8, 8, 8, 8])
+      expect(new Set(s.divisions.flat()).size).toBe(41)
       if (leagueOf(s) === 0) expect(s.divisions[0]![0]).toBe(0)
       while (s.round <= maxRounds(s)) {
-        s = isPlayerBye(s) ? settleBye(s) : settle(s, preview(s))
+        s = isPlayerBye(s) ? settleBye(s) : play(s, preview(s))
         s = draw(s, 'community', 1)!.game
         if (s.coins >= 2400) s = draw(s, 'elite', 1)!.game
         s = train({ ...s, roster: best(s.roster, s.formation) }, 0, 'level')
@@ -257,7 +258,7 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
           expect(migrate(JSON.parse(JSON.stringify(s)))).toEqual(s)
         }
       }
-      expect(s.results).toHaveLength(184)
+      expect(s.results).toHaveLength(296)
       s = advance(s)
     }
     expect(s.reports).toHaveLength(50)
@@ -265,7 +266,7 @@ describe('扩军 25 队与 9/8/8 赛程不变量', () => {
   })
 })
 
-describe('v1 → v2 迁移、跨季扩军与坏档拦截', () => {
+describe('v1 → v2 → v3 迁移、跨季扩军与坏档拦截', () => {
   beforeEach(async () => {
     await del('qdfm.v1')
   })
@@ -274,25 +275,25 @@ describe('v1 → v2 迁移、跨季扩军与坏档拦截', () => {
     ['R1 开局', 0],
     ['R6 季中', 5],
     ['R15 收官', 14],
-  ])('v1 存档（%s）无缝迁至 v2 并平滑跨季扩军为 9/8/8', (_, played) => {
+  ])('v1 存档（%s）无缝迁至 v3 并平滑跨季扩军为 9/8/8/8/8', (_, played) => {
     const v1 = buildV1Save(played)
     const v2 = migrate(JSON.parse(JSON.stringify(v1)))
-    expect(v2.version).toBe(2)
-    expect(v2.divisions.map((d) => d.length)).toEqual([8, 8, 8])
+    expect(v2.version).toBe(3)
+    expect(v2.divisions.map((d) => d.length)).toEqual([8, 8, 8, 8, 8])
     expect(v2.round).toBe(played + 1)
     expect(maxRounds(v2)).toBe(14)
 
     // 继续跑完过渡季
     const finished = finishSeason(v2, 'loss')
     expect(finished.round).toBe(15)
-    expect(finished.results).toHaveLength(168)
+    expect(finished.results).toHaveLength(280)
     expect(migrate(JSON.parse(JSON.stringify(finished)))).toEqual(finished)
 
-    // 跨季 advance 自动补入 id=24 市南栈桥，变为 9/8/8 且 0 置首
+    // 跨季 advance 自动补入 id=24 市南栈桥，变为 9/8/8/8/8 且 0 置首
     const expanded = advance(finished)
     expect(expanded.season).toBe(2)
     expect(expanded.round).toBe(1)
-    expect(expanded.divisions.map((d) => d.length)).toEqual([9, 8, 8])
+    expect(expanded.divisions.map((d) => d.length)).toEqual([9, 8, 8, 8, 8])
     expect(expanded.divisions.flat()).toContain(24)
     expect(expanded.divisions[0]![0]).toBe(0)
     expect(migrate(JSON.parse(JSON.stringify(expanded)))).toEqual(expanded)
@@ -304,15 +305,15 @@ describe('v1 → v2 迁移、跨季扩军与坏档拦截', () => {
     const repo = repository()
     const loaded = await repo.load()
     expect(loaded).not.toBeNull()
-    expect(loaded!.version).toBe(2)
+    expect(loaded!.version).toBe(3)
     expect(loaded!.round).toBe(6)
-    expect(loaded!.divisions.map((d) => d.length)).toEqual([8, 8, 8])
+    expect(loaded!.divisions.map((d) => d.length)).toEqual([8, 8, 8, 8, 8])
   })
 
   it('非法版本、越界字段、篡改时钟与非法分组全部拦截', () => {
     const s = settle(start(), preview(start()))
     expect(() => migrate({ ...s, version: 0 })).toThrow()
-    expect(() => migrate({ ...s, version: 3 })).toThrow()
+    expect(() => migrate({ ...s, version: 4 })).toThrow()
     expect(() => migrate({ ...s, award: { ...s.award!, rank: 10 } })).toThrow()
     expect(() =>
       migrate({

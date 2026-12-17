@@ -1,6 +1,11 @@
 import { z } from 'zod'
-import { captains, districts, formations, grades, roles, styles, venues } from '../../data'
-import type { SaveGame } from '../../types'
+import { upperDivisions, milestoneGems, goalTemplates, captains, districts, formations, grades, roles, styles, venues } from '../../data'
+import {initialDaily} from '../../engine/dailyEngine'
+import {simulate} from '../../engine/matchSimulator'
+import {nextSeed} from '../../engine/rng'
+import {team} from '../../engine/rating'
+import {scoutDuration} from '../../engine/scoutEngine'
+import type { SaveGame,SaveGameBase } from '../../types'
 import { fixtures, leagueOf, roundsOf } from '../../engine/leagueScheduler'
 
 const int = z.int().nonnegative()
@@ -19,6 +24,7 @@ const player = z.object({
 })
 const pair = z.tuple([int, int])
 const event = z.object({
+  goal:z.object({template:z.enum(goalTemplates),scorer:z.object({name,number:int.min(1).max(11)}),assist:z.object({name,number:int.min(1).max(11)})}).optional(),
   minute: int.max(90),
   virtualTimeMs: int.max(58000),
   kind: z.enum(['start', 'half', 'end', 'goal', 'save', 'corner', 'yellow', 'skill', 'attack']),
@@ -54,6 +60,8 @@ function validReportEvents(r: {
     r.events.every((e, i) => {
       const s = e.stats
       return (
+        (!e.goal || (e.kind==='goal' && e.goal.assist.number!==e.goal.scorer.number)) &&
+        (e.kind!=='goal'||e.side!==null) &&
         (!i || e.virtualTimeMs > r.events[i - 1]!.virtualTimeMs) &&
         s.possession[0] + s.possession[1] === 100 &&
         s.goals.every((v, k) => v <= s.target[k]! && s.target[k]! <= s.shots[k]!)
@@ -207,15 +215,13 @@ const schemaV2 = z
       })
       .nullable(),
   })
-  .refine((g) => {
-    const [d0, d1, d2] = g.divisions.map((d) => d.length)
-    const isExpanded = d0 === 9 && d1 === 8 && d2 === 8
-    const isTransitional = d0 === 8 && d1 === 8 && d2 === 8
-    if (!isExpanded && !isTransitional) return false
-    const flat = g.divisions.flat()
-    const expectedTeams = isExpanded ? 25 : 24
-    if (new Set(flat).size !== expectedTeams) return false
-    if (isTransitional && flat.some((id) => id > 23)) return false
+  .refine(validSchedule)
+
+function validSchedule(g:SaveGameBase){
+    if(g.divisions.slice(1).some(d=>d.length!==8))return false
+    const flat=g.divisions.flat()
+    if(new Set(flat).size!==flat.length)return false
+    if(g.divisions[0]!.length===8 && flat.includes(24))return false
     if (
       new Set(g.roster.map((p) => p.name)).size !== g.roster.length ||
       g.club.stadium !== venues[districts.indexOf(g.club.district)]
@@ -238,7 +244,7 @@ const schemaV2 = z
     const settledLimit = g.round === totalRounds + 1 ? maxAll : g.round - 1
     const expectedResults: { round: number; league: number; home: number; away: number }[] = []
     for (let r = 1; r <= settledLimit; r++) {
-      for (let l = 0; l < 3; l++) {
+      for (let l = 0; l < g.divisions.length; l++) {
         if (r > roundsOf(g.divisions[l]!)) continue
         for (const f of fixtures(g.divisions[l]!, r))
           expectedResults.push({ round: r, league: l, home: f.home, away: f.away })
@@ -289,10 +295,61 @@ const schemaV2 = z
       const truncated = idx === groups.length - 1 && g.reports.length === 50
       return matchesSeasonSchedule(group.rounds, group.league, truncated)
     })
-  })
+}
+const fixtureV3=fixtureV2.extend({home:int.max(40),away:int.max(40),league:int.max(4)})
+const reportV3=fixtureV3.extend({season:int.positive(),styles:z.tuple([z.enum(styles),z.enum(styles)]),events:z.array(event).min(19).max(24)}).refine(validReportEvents)
+const task=z.object({players:z.array(player).min(1).max(5),completesAtMs:int,durationMs:int,debut:z.boolean()}).nullable()
+const counts=z.object({community:int,elite:int,legend:int})
+const rank=int.min(1).max(100)
+export const schemaV3=z.object({
+ ...schemaV2.shape,
+ version:z.literal(3),
+ divisions:z.array(z.array(int.max(40)).min(8).max(9)).length(5),
+ reports:z.array(reportV3).max(50),
+ results:z.array(fixtureV3.extend({goals:pair})).max(296),
+ milestones:z.array(z.boolean()).length(5),
+ award:schemaV2.shape.award.unwrap().extend({gems:int}).nullable(),
+ gems:int,stamina:int.max(150),staminaBuysToday:int,
+ lastNoonKey:z.union([z.literal(''),z.iso.date()]),clockFloorMs:int,
+ arena:z.object({rank,bestRank:rank,triesLeft:int.max(14),buysToday:int.max(3),rivalSeed:int.max(4294967295)}),
+ scout:z.object({tasks:z.object({community:task,elite:task,legend:task}),quotaLeft:counts,buysToday:counts}),
+ dailyNotice:z.object({coins:int,gems:int}).nullable()
+}).refine(validSchedule).refine(g=>{
+ const {arena,scout}=g
+ if(arena.bestRank>arena.rank||arena.triesLeft>5+3*arena.buysToday)return false
+ return (['community','elite','legend'] as const).every(pool=>{
+  const t=scout.tasks[pool]
+  if(scout.quotaLeft[pool]>(scout.buysToday[pool]?5:10))return false
+  if(!t)return true
+  if(pool==='legend'&&!g.milestones[0]||pool==='elite'&&!g.captain)return false
+  if(t.debut&&(pool!=='elite'||t.players[0]!.name!==captains[districts.indexOf(g.club.district)]))return false
+  const n=t.players.length
+  return (n===1||n===5&&pool!=='community')&&t.durationMs===scoutDuration(pool,n,t.debut)&&t.completesAtMs<=g.clockFloorMs+t.durationMs
+ })
+})
 
-const current = 2
+function upgradeV2(raw:unknown):SaveGame{
+ const old=schemaV2.parse(raw)
+ const gems=old.milestones.reduce((sum,earned,i)=>sum+(earned?milestoneGems[i]!:0),120)
+ const promote=leagueOf(old)===2&&old.round===15&&old.award&&old.award.rank<=2
+ const game:SaveGame={...old,version:3,...initialDaily(gems),divisions:[...old.divisions,...upperDivisions()],
+ milestones:[...old.milestones,false,false],award:old.award?{...old.award,change:promote?1:old.award.change,gems:0}:null}
+ let seed=old.seed ^ 0x56334d49
+ for(let round=1;round<old.round && round<=14;round++){
+  for(const league of [3,4]){
+   for(const f of fixtures(game.divisions[league]!,round)){
+    seed=nextSeed(seed)
+    const events=simulate(team(game,f.home),team(game,f.away),seed)
+    game.results.push({...f,league,round,goals:events.at(-1)!.stats.goals})
+   }
+  }
+ }
+ game.results.sort((a,b)=>a.round-b.round||a.league-b.league)
+ return game
+}
+const current = 3
 const migrations: Record<number, (old: unknown) => unknown> = {
+  2: upgradeV2,
   1: (old) => ({ ...schemaV1.parse(old), version: 2 }),
 }
 
@@ -303,5 +360,5 @@ export function migrate(raw: unknown): SaveGame {
     if (!step) throw Error('暂不支持这个存档版本')
     raw = step(raw)
   }
-  return schemaV2.parse(raw)
+  return schemaV3.parse(raw)
 }

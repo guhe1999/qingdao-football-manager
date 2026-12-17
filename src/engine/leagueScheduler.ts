@@ -1,5 +1,5 @@
 import {
-  starters,
+  starters, topGems, milestoneGems, leagueMult, upperDivisions,
   venues,
   districts,
   roles,
@@ -8,6 +8,7 @@ import {
   milestonePrizes,
 } from '../data'
 import type { Club, Fixture, Report, Result, SaveGame, Player } from '../types'
+import { initialDaily } from './dailyEngine'
 import { refresh } from './scoutEngine'
 import { rows, team } from './rating'
 import { simulate } from './matchSimulator'
@@ -27,7 +28,7 @@ export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGame {
   }))
   return refresh(
     {
-      version: 2,
+      version: 3, ...initialDaily(),
       seed,
       club: { ...club, stadium: venues[districts.indexOf(club.district)]! },
       season: 1,
@@ -35,7 +36,7 @@ export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGame {
       divisions: [
         [0, 1, 2, 3, 4, 5, 6, 7, 24],
         [8, 9, 10, 11, 12, 13, 14, 15],
-        [16, 17, 18, 19, 20, 21, 22, 23],
+        [16, 17, 18, 19, 20, 21, 22, 23], ...upperDivisions(),
       ],
       results: [],
       reports: [],
@@ -49,7 +50,7 @@ export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGame {
       refreshes: 0,
       pity: { elite: 0, orange: 0, legend: 0 },
       captain: false,
-      milestones: [false, false, false],
+      milestones: [false,false,false,false,false],
       award: null,
     },
     true,
@@ -89,7 +90,7 @@ export function fixtures(ids: number[], round: number): Fixture[] {
   })
 }
 
-export const leagueOf = (g: SaveGame) => g.divisions.findIndex((ids) => ids.includes(0))
+export const leagueOf = (g: Pick<SaveGame,'divisions'>) => g.divisions.findIndex((ids) => ids.includes(0))
 
 export const maxRounds = (g: SaveGame) => roundsOf(g.divisions[leagueOf(g)]!)
 
@@ -157,27 +158,29 @@ function seasonEndRewards(g: SaveGame, results: Result[], level: number, isLast:
   const rank = table({ ...g, results }, level).findIndex((t) => t.id === 0) + 1
   const milestones = [...g.milestones]
   const bonus = isLast
-    ? (1800 + (teamCount - rank) * 600) * (level + 1) +
-      (level === 2 ? (topBonuses[rank - 1] ?? 0) : 0)
+    ? (1800 + (teamCount - rank) * 600) * leagueMult[level]! +
+      (topBonuses[level]![rank - 1] ?? 0)
     : 0
   const change = !isLast
     ? 0
-    : rank <= 2 && level < 2
+    : rank <= 2 && level < 4
       ? 1
       : rank > teamCount - 2 && level > 0
         ? -1
         : 0
+  let gems = isLast ? topGems[level]![rank-1] ?? 0 : 0
   let milestone = 0
-  if (isLast && (change === 1 || (level === 2 && rank === 1)) && !milestones[level]) {
+  if (isLast && (change === 1 || (level === 4 && rank === 1)) && !milestones[level]) {
+    gems += milestoneGems[level]!
     milestone = milestonePrizes[level]!
     milestones[level] = true
   }
-  return { rank, bonus, change, milestone, milestones }
+  return { rank, bonus, change, milestone, gems, milestones }
 }
 
 export function settle(g: SaveGame, report: Report): SaveGame {
   const total = maxRounds(g)
-  if (g.round > total || isPlayerBye(g) || report.round !== g.round || report.season !== g.season)
+  if (g.stamina < 10 || report.league !== leagueOf(g) || !fixtures(g.divisions[report.league]!,g.round).some(f=>f.home===report.home && f.away===report.away && (!f.home || !f.away)) || g.round > total || isPlayerBye(g) || report.round !== g.round || report.season !== g.season)
     return g
   const { round, divisions } = g,
     results: Result[] = [...g.results]
@@ -198,9 +201,9 @@ export function settle(g: SaveGame, report: Report): SaveGame {
     level = report.league
   const [a, b] = report.events.at(-1)!.stats.goals
   const result = home ? a - b : b - a
-  const match = matchPrizes[Math.sign(result) + 1]! * (level + 1)
-  const ticket = home ? 400 * (level + 1) : 0
-  const { rank, bonus, change, milestone, milestones } = seasonEndRewards(g, results, level, isLast)
+  const match = matchPrizes[Math.sign(result) + 1]! * leagueMult[level]!
+  const ticket = home ? 400 * leagueMult[level]! : 0
+  const { rank, bonus, change, milestone, gems, milestones } = seasonEndRewards(g, results, level, isLast)
   const growth: string[] = []
   const roster = g.roster.map((p, i) => {
     if (i >= 11 || p.level === 30 || i !== playedBefore % 11) return p
@@ -214,11 +217,11 @@ export function settle(g: SaveGame, report: Report): SaveGame {
       seed,
       round: round + 1,
       roster,
-      reports: [report, ...g.reports].slice(0, 50),
-      milestones,
+      stamina:g.stamina-10, reports: [report, ...g.reports].slice(0, 50),
+      milestones, gems:g.gems+gems,
       coins: g.coins + match + ticket + bonus + milestone,
       free: g.free + 1,
-      award: { match, ticket, bonus, milestone, rank, change, growth },
+      award: { gems, match, ticket, bonus, milestone, rank, change, growth },
     },
     true,
   )
@@ -241,17 +244,17 @@ export function settleBye(g: SaveGame): SaveGame {
   const isLast = round === total
   if (isLast) seed = simulateExtraRounds(g, results, seed, round)
   const level = leagueOf(g)
-  const { rank, bonus, change, milestone, milestones } = seasonEndRewards(g, results, level, isLast)
+  const { rank, bonus, change, milestone, gems, milestones } = seasonEndRewards(g, results, level, isLast)
   return refresh(
     {
       ...g,
       results,
       seed,
       round: round + 1,
-      milestones,
+      milestones, gems:g.gems+gems,
       coins: g.coins + bonus + milestone,
       free: g.free + 1,
-      award: { match: 0, ticket: 0, bonus, milestone, rank, change, growth: [] },
+      award: { gems, match: 0, ticket: 0, bonus, milestone, rank, change, growth: [] },
     },
     true,
   )
@@ -259,12 +262,12 @@ export function settleBye(g: SaveGame): SaveGame {
 
 export function advance(g: SaveGame): SaveGame {
   if (g.round !== maxRounds(g) + 1) return g
-  const divisions: number[][] = [[], [], []]
-  for (const l of [0, 1, 2]) {
+  const divisions: number[][] = g.divisions.map(()=>[])
+  for (const l of g.divisions.keys()) {
     const standings = table(g, l)
     const n = standings.length
     standings.forEach(({ id }, i) => {
-      const dest = i < 2 && l < 2 ? l + 1 : i >= n - 2 && l > 0 ? l - 1 : l
+      const dest = i < 2 && l < 4 ? l + 1 : i >= n - 2 && l > 0 ? l - 1 : l
       divisions[dest]!.push(id)
     })
   }

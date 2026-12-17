@@ -6,32 +6,58 @@
 .scores b{font-size:24px}.scores .crest{width:26px}.scoreboard small{background:#091e2f;padding:2px 10px;border-radius:20px;font-size:12px;border:1px solid #3e7066}
 .field{overflow:hidden;align-self:center}
 .caption{display:flex;align-items:center;padding:0 10px;height:40px;gap:10px;font-size:13px}
-.caption b,.chips button{padding:3px 8px;border-radius:20px;font-size:12px;color:var(--mint);background:#15bf9826;white-space:nowrap}
-.replaying .caption b,.chips button{background:#c184262e;color:var(--gold);border:1px solid #846330}
+.caption b,.chips button{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;font-size:12px;color:var(--mint);background:#15bf9826;white-space:nowrap}
+.caption .capSuspense,.caption .capGoal{background:#c184262e;color:var(--gold);border:1px solid #846330}
+.caption .capSave{background:#16849c36;color:#7df2ff;border:1px solid #388da3}
+.caption .capPost{background:#b8621c36;color:#ffbc6e;border:1px solid #9c6129}
+.caption .capMiss{background:#435e7a44;color:#cde4fb;border:1px solid #597b9c}
+.pitchStage{position:relative;display:flex;flex:1;min-height:0}
 .pitch2d{display:block;width:100%;height:clamp(184px,calc(26dvh + 10.56px),230px);background:#145d3c}
+.pitchStatus{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;transition:opacity 220ms ease}
+.pitchStatus.isVisible{opacity:1}
+.pitchStatus.isHidden{opacity:0}
+.statusPill{background:#081a2bcc;border:1px solid #48798a99;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px;padding:9px 18px;text-align:center;box-shadow:0 8px 24px #020b1580;max-width:88%}
+.statusMain{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:15px;color:#f4faff;white-space:nowrap}
+.statusSub{display:block;margin-top:3px;font-size:11px;color:#9fc5df;white-space:nowrap}
+.statusIcon{font-size:13px;line-height:1}
+.liveDot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint);flex:none}
 .shot{filter:drop-shadow(0 0 1.2px #ffd96a)}
 .buttons,.stats{display:flex;align-items:center}
 .buttons button{flex:1;height:var(--button);border-radius:8px;color:var(--muted)}
 .controls{padding:4px}
 .timeline,.statbar{height:4px;background:#30445c;margin:5px 4px;border-radius:4px;overflow:hidden}
-.timeline i,.statbar i{height:100%;display:block;background:#18c59c}
-.chips{display:flex;gap:6px;align-items:center;padding:0 4px;height:26px;overflow-x:auto;scrollbar-width:none}
-.chips button{flex:none}.chips small{font-size:11px}
+.timeline{position:relative;overflow:visible;height:6px;margin:7px 6px}
+.timeline i,.statbar i{height:100%;display:block;background:#18c59c;border-radius:4px}
+.tMark{position:absolute;top:50%;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);border:1px solid #091320;pointer-events:none}
+.tGoal{background:var(--gold);box-shadow:0 0 6px #ffcf6eaa;z-index:2}
+.tChance{background:#52e5ff;box-shadow:0 0 5px #52e5ff88;z-index:1}
+.chips{display:flex;gap:6px;align-items:center;padding:0 4px;height:28px;overflow-x:auto;scrollbar-width:none}
+.chips button{flex:none}
+.chips .chipGoal{background:#c184262e;color:var(--gold);border:1px solid #846330}
+.chips .chipChance{background:#1c475c44;color:#9ce9ff;border:1px solid #3c7894}
+.chips .chipActive{outline:1.5px solid #fff;filter:brightness(1.2)}
+.chips small{font-size:11px}
 .feed{display:grid;grid-template-rows:repeat(4,minmax(0,1fr));padding:7px}
 .feed article{display:flex;align-items:center;gap:7px;font-size:13px;border-radius:7px;padding:0 6px;line-height:1.3}
 .feed article b{color:var(--muted);min-width:24px}
 .feed .goal{background:#84633044;border:1px solid #b28a49}.goal b{color:var(--gold)!important}
+.feed .chance{background:#14465c38;border:1px solid #306f8a}.feed .chance b{color:#7eeeff!important}
 .stats{gap:16px;padding:10px;font-size:13px;color:var(--muted)}.stats>div{flex:1}.stats b{color:white}
 .statbar{background:#e65850;margin:6px 0 0}
+@media(prefers-reduced-motion:no-preference){
+ .liveDot{animation:liveBlink 1.3s ease-in-out infinite}
+}
+@keyframes liveBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.82)}}
 @media(max-height:720px){
  .caption{height:34px}.scores{padding:4px 0}.scoreboard{padding:7px 10px}
+ .statusPill{padding:7px 14px}.statusMain{font-size:13px}.statusSub{font-size:10px}
  .feed article{font-size:12px}.feed{padding:4px}.stats{padding:8px}
 }
 @media(min-width:851px){
  .live{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:20px;padding:24px}
  .scoreboard{grid-column:1/-1}.scores{display:flex;justify-content:center;gap:20px;font-size:20px}.scores b{font-size:32px}
  .scores .crest{width:42px}
- .field{align-self:stretch;display:flex;flex-direction:column}.pitch2d{flex:1;min-height:0}
+ .field{align-self:stretch;display:flex;flex-direction:column}.pitch2d{flex:1;min-height:0;height:100%}
  .caption{height:54px;font-size:17px}
  .controls{grid-area:3/1}
  .stats{grid-area:3/2;padding:18px;font-size:15px}

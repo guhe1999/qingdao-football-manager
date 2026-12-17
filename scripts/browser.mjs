@@ -1,387 +1,690 @@
-import {preview} from 'vite'
-import {chromium} from 'playwright'
+import { preview } from 'vite'
+import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import {mkdir,readFile,writeFile} from 'node:fs/promises'
-import {Buffer} from 'node:buffer'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { Buffer } from 'node:buffer'
 
-const server=await preview({preview:{host:'localhost',port:4286,strictPort:true}})
+const server = await preview({ preview: { host: 'localhost', port: 4286, strictPort: true } })
 let browser
-try{
- browser=await chromium.launch()
- for(const [width,height] of [[375,667],[390,844],[1280,800],[1440,900]]){
- const folder='test-results/'+width+'x'+height
- await mkdir(folder,{recursive:true})
- const page=await browser.newPage({viewport:{width,height},hasTouch:width<850})
- page.setDefaultTimeout(6000)
- const errors=[],evidence=[]
- page.on('pageerror',e=>errors.push(e.message))
- page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())})
- page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push(m.text())})
- await page.addInitScript(()=>{
- // Seed only the initial team. Leave the storage revision generator untouched.
- const original=window.crypto.getRandomValues.bind(window.crypto)
- window.crypto.getRandomValues=a=>a instanceof Uint32Array&&a.length===1?a.fill(0):original(a)
- const buses=[]
- window.probe={notes:0,tracks:[],animations:[]}
- const getGain=window.AudioContext.prototype.createGain
- window.AudioContext.prototype.createGain=function(){
- const node=getGain.call(this)
- if(buses.length<3)buses.push(node.gain)
- return node
- }
- const target=window.AudioParam.prototype.setTargetAtTime
- window.AudioParam.prototype.setTargetAtTime=function(...args){
- if(args[0]>0&&buses.indexOf(this)<2)window.probe.tracks.push(buses.indexOf(this))
- return target.apply(this,args)
- }
- const start=window.OscillatorNode.prototype.start
- window.OscillatorNode.prototype.start=function(...args){window.probe.notes++;return start.apply(this,args)}
- document.addEventListener('animationstart',e=>window.probe.animations.push(e.animationName))
- })
- const loc=s=>page.locator(s)
- const button=name=>page.getByRole('button',{name,exact:true})
- const click=name=>button(name).click()
- const shot=async name=>{
- const metrics=await page.evaluate(()=>{
- const {innerWidth:w,innerHeight:h}=window
- const root=document.querySelector('.overlay')??document.body
- const issues=[]
- for(const el of root.querySelectorAll('button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange')){
- const r=el.getBoundingClientRect()
- if(!r.width||!r.height||el.closest('.bench,.chips,.compScroll,.codexScroll'))continue
- if(r.top<-.5||r.bottom>h+.5||r.left<-.5||r.right>w+.5||el.scrollHeight>el.clientHeight+2||el.scrollWidth>el.clientWidth+2)issues.push([el.className,el.textContent.slice(0,15),r.top,r.bottom,el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth])
- if(el.tagName==='BUTTON'&&!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))issues.push(['covered',el.textContent])
- }
- const cards=Array.from(root.querySelectorAll('.pitch .card,.roster button,.market article,.tr,.scout,.ladderRow,.rivals article')).map(el=>el.getBoundingClientRect())
- cards.forEach((a,i)=>{for(const b of cards.slice(i+1))if(a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom)issues.push('overlap')})
- return {width:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth),height:Math.max(document.body.scrollHeight,document.documentElement.scrollHeight),issues}
- })
- await page.screenshot({path:folder+'/'+name+'.png'})
- evidence.push({name,...metrics})
- console.log(width,name,metrics)
- assert.ok(metrics.height<=height&&metrics.width<=width)
- assert.deepEqual(metrics.issues,[])
- assert.deepEqual(errors,[])
- }
- const exportSave=async()=>{
- const download=page.waitForEvent('download')
- await click('导出存档')
- return JSON.parse(await readFile(await (await download).path(),'utf8'))
- }
- const restore=async save=>{
- await loc('input[type=file]').setInputFiles({name:'save.qdfm.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(save))})
- await click('确认覆盖')
- await loc('.workspace').waitFor()
- }
- await page.goto(server.resolvedUrls.local[0])
- await loc('.setup form').waitFor()
- await shot('create')
- await loc('input[maxlength]').fill('青岛海牛')
- assert.ok(await button('创建俱乐部').isDisabled())
- assert.match(await loc('.districtCard').innerText(),/百年老天泰/)
- assert.match(await loc('.disclaimer').innerText(),/非商业球迷致敬/)
- await loc('input[maxlength]').fill('市南新军FC')
- if(width<850)await button('创建俱乐部').tap()
- else await click('创建俱乐部')
- await loc('.table').waitFor()
- // Verify default landing tab is 赛事 -> 联赛
- assert.ok(await loc('nav button.current').innerText().then(t=>t.includes('赛事')))
- assert.ok(await loc('.tabs button.active').innerText().then(t=>t.includes('联赛')))
- // Verify enlarged prep hero card and internally-scrollable league standings
- const prepBox=await loc('.prep').boundingBox()
- const compBox=await loc('.competition').boundingBox()
- if(width<850){
-  assert.ok(prepBox.height>compBox.height,'prep hero card should be taller than competition panel on mobile')
-  const scrollInfo=await loc('.compScroll').evaluate(el=>{
-   const before={scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,scrollTop:el.scrollTop}
-   el.scrollTop=el.scrollHeight
-   const afterTop=el.scrollTop
-   const docTop=document.documentElement.scrollTop
-   el.scrollTop=0
-   return {...before,afterTop,docTop}
-  })
-  assert.ok(scrollInfo.scrollHeight>scrollInfo.clientHeight,'league standings should scroll internally on mobile')
-  assert.ok(scrollInfo.afterTop>0,'league standings should scroll smoothly')
-  assert.equal(scrollInfo.docTop,0,'page must not scroll when standings scrolls')
- }else{
-  assert.ok(prepBox.width>=340,'prep hero card should be enlarged on desktop')
- }
- await shot('league')
- assert.equal(await loc('.tr:not(.head)').count(),9)
- assert.match(await loc('.prepVenue').innerText(),/天泰体育场/)
- assert.match(await loc('.prepIntel').innerText(),/同区德比/)
- await loc('.codexBtn').click()
- await loc('.codexModal').waitFor()
- await shot('codex-players')
- await click('岛城赛纪')
- await shot('codex-chronicles')
- await click('关闭')
- await click('巅峰');await shot('master')
- await click('青丙');await click('本轮赛程');await shot('fixtures')
- await click('积分榜');await click('对手四线对比');await shot('compare');await click('关闭')
- await click('阵容')
- await click('4-2-3-1')
- assert.equal(await loc('.pitchRow').count(),5)
- await shot('lineup')
- await loc('.pitch .card').first().click()
- await click('去养成 →')
- assert.equal(await loc('.roster button').count(),8)
- await shot('academy')
- await click('下一页');await shot('roster-2')
- await click('战术布阵');await click('4-3-3')
- await click('赛事')
- await click('开始比赛 -10⚡')
- await loc('.pitch2d').waitFor()
- if(width<850)assert.equal(Math.round((await loc('.pitch2d').boundingBox()).height),width===375?184:230)
- await shot('live')
- await click('静音');await click('取消静音')
- // Measure from the browser click to the first rendered result, excluding driver polling.
- await button('6x').evaluate(el=>{
- el.addEventListener('click',()=>{
- const began=window.performance.now()
- const observer=new window.MutationObserver(()=>{
- if(document.querySelector('.rewards')){
- window.probe.elapsed=window.performance.now()-began
- observer.disconnect()
- }
- })
- observer.observe(document.body,{childList:true,subtree:true})
- },{capture:true,once:true})
- })
- await click('6x')
- await loc('.shot').waitFor()
- assert.equal(await loc('.pitch2d .marker').count(),8)
- await shot('goal')
- await loc('.rewards').waitFor({timeout:10000})
- const elapsed=await page.evaluate(()=>window.probe.elapsed)
- console.log('6x',elapsed)
- assert.ok(elapsed<10000)
- await shot('result')
- await click('返回联赛')
- assert.match(await button('恢复精力').innerText(),/90\/100/)
- await click('恢复精力');await click('恢复 50 精力 · 20 钻')
- assert.match(await button('恢复精力').innerText(),/140\/100/)
- await click('近期战报');await shot('reports')
- await loc('.reports>button').first().click();await click('6x')
- await loc('.chips button').first().waitFor()
- await loc('.chips button').first().click()
- await click('暂停')
- await page.waitForTimeout(80)
- const frozen=await loc('.pitch2d').innerHTML()
- await page.waitForTimeout(150)
- assert.equal(await loc('.pitch2d').innerHTML(),frozen)
- await click('跳过');await click('返回联赛')
- await click('排名赛')
- assert.match(await loc('.arenaRange').innerText(),/可挑战前 10 名 · #90 ~ #99/)
- const readRivalRanks=()=>loc('.rivals article').evaluateAll(els=>els.map(e=>Number(e.getAttribute('data-rank'))))
- const beforeRivals=await readRivalRanks()
- assert.equal(beforeRivals.length,4)
- assert.ok(beforeRivals.every(r=>r>=90&&r<=99))
- await shot('arena')
- await click('刷新对手（免费）')
- const afterRivals=await readRivalRanks()
- assert.equal(afterRivals.length,4)
- assert.ok(afterRivals.every(r=>r>=90&&r<=99))
- assert.notEqual(afterRivals.join(','),beforeRivals.join(','))
- await click('完整排名榜')
- await loc('.ladderModal').waitFor()
- assert.equal(await loc('.ladderRow:not(.head)').count(),10)
- assert.match(await loc('.ladderRow[data-rank="1"]').innerText(),/青岛02黄金一代/)
- await click('下一页')
- assert.equal(await loc('.ladderRow[data-rank="11"]').count(),1)
- await click('我的位置')
- assert.match(await loc('.ladderRow.mine[data-rank="100"]').innerText(),/市南新军FC/)
- assert.match(await loc('.ladderRow.mine[data-rank="100"]').innerText(),/第100位入榜 · 最新加入/)
- await click('Top 10')
- assert.equal(await loc('.ladderRow[data-rank="1"]').count(),1)
- await click('尾席')
- assert.equal(await loc('.ladderRow[data-rank="100"]').count(),1)
- await click('关闭')
- await click('奖励规则')
- const rulesText=await loc('.modal').innerText()
- assert.match(rulesText,/408 钻/)
- assert.match(rulesText,/同一对手挑战后需冷却 30 分钟/)
- await shot('rules');await click('关闭')
- let tries=0
- while(await loc('.rivals article[data-rank="99"]').count()===0 && tries++<10){
-  await click('刷新对手（免费）')
- }
- assert.equal(await loc('.rivals article[data-rank="99"]').count(),1)
- const rival99Name=await loc('.rivals article[data-rank="99"] strong').innerText()
- let wonRank=100,swappedId=99
- const triedIds=new Set()
- for(let attempt=0;attempt<5&&wonRank===100;attempt++){
-  let card=loc('.rivals article[data-rank="99"]')
-  if(triedIds.has(99)||await card.count()===0){
-   card=loc('.rivals article:has(button:enabled)').first()
+const elapsedByViewport = {}
+try {
+  browser = await chromium.launch()
+  for (const [width, height] of [
+    [375, 667],
+    [390, 844],
+    [1280, 800],
+    [1440, 900],
+  ]) {
+    const folder = 'test-results/' + width + 'x' + height
+    await mkdir(folder, { recursive: true })
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 850 })
+    page.setDefaultTimeout(6000)
+    const errors = [],
+      evidence = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('response', (r) => {
+      if (r.status() >= 400) errors.push(r.status() + ' ' + r.url())
+    })
+    page.on('console', (m) => {
+      if (['error', 'warning'].includes(m.type())) errors.push(m.text())
+    })
+    await page.addInitScript(() => {
+      // Seed only the initial team. Leave the storage revision generator untouched.
+      const original = window.crypto.getRandomValues.bind(window.crypto)
+      window.crypto.getRandomValues = (a) =>
+        a instanceof Uint32Array && a.length === 1 ? a.fill(0) : original(a)
+      const buses = []
+      window.probe = { notes: 0, tracks: [], animations: [] }
+      const getGain = window.AudioContext.prototype.createGain
+      window.AudioContext.prototype.createGain = function () {
+        const node = getGain.call(this)
+        if (buses.length < 3) buses.push(node.gain)
+        return node
+      }
+      const target = window.AudioParam.prototype.setTargetAtTime
+      window.AudioParam.prototype.setTargetAtTime = function (...args) {
+        if (args[0] > 0 && buses.indexOf(this) < 2) window.probe.tracks.push(buses.indexOf(this))
+        return target.apply(this, args)
+      }
+      const start = window.OscillatorNode.prototype.start
+      window.OscillatorNode.prototype.start = function (...args) {
+        window.probe.notes++
+        return start.apply(this, args)
+      }
+      document.addEventListener('animationstart', (e) =>
+        window.probe.animations.push(e.animationName),
+      )
+    })
+
+    const loc = (s, opts) => page.locator(s, opts)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const click = (name) => button(name).click()
+
+    const shot = async (name) => {
+      const metrics = await page.evaluate(() => {
+        const { innerWidth: w, innerHeight: h } = window
+        const root = document.querySelector('.overlay') ?? document.body
+        const issues = []
+        for (const el of root.querySelectorAll(
+          'button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange,.compBar,.academyHead,.tierItem,.formCard,.styleCard',
+        )) {
+          const r = el.getBoundingClientRect()
+          if (!r.width || !r.height || el.closest('.bench,.chips,.compScroll,.codexScroll')) continue
+          if (
+            r.top < -0.5 ||
+            r.bottom > h + 0.5 ||
+            r.left < -0.5 ||
+            r.right > w + 0.5 ||
+            el.scrollHeight > el.clientHeight + 2 ||
+            el.scrollWidth > el.clientWidth + 2
+          )
+            issues.push([
+              el.className,
+              el.textContent.slice(0, 15),
+              r.top,
+              r.bottom,
+              el.scrollHeight - el.clientHeight,
+              el.scrollWidth - el.clientWidth,
+            ])
+          if (
+            el.tagName === 'BUTTON' &&
+            !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          )
+            issues.push(['covered', el.textContent])
+        }
+        const cards = Array.from(
+          root.querySelectorAll(
+            '.pitch .card,.roster button,.market article,.tr,.scout,.ladderRow,.rivals article,.formCard,.styleCard,.tierItem',
+          ),
+        ).map((el) => el.getBoundingClientRect())
+        cards.forEach((a, i) => {
+          for (const b of cards.slice(i + 1))
+            if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+              issues.push('overlap')
+        })
+        return {
+          width: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth),
+          height: Math.max(document.body.scrollHeight, document.documentElement.scrollHeight),
+          issues,
+        }
+      })
+      await page.screenshot({ path: folder + '/' + name + '.png' })
+      evidence.push({ name, ...metrics })
+      console.log(width, name, metrics)
+      assert.ok(metrics.height <= height && metrics.width <= width)
+      assert.deepEqual(metrics.issues, [])
+      assert.deepEqual(errors, [])
+    }
+
+    const exportSave = async () => {
+      const download = page.waitForEvent('download')
+      await click('导出存档')
+      return JSON.parse(await readFile(await (await download).path(), 'utf8'))
+    }
+    const restore = async (save) => {
+      await loc('input[type=file]').setInputFiles({
+        name: 'save.qdfm.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(save)),
+      })
+      await click('确认覆盖')
+      await loc('.workspace').waitFor()
+    }
+
+    // 1. Setup page + decluttered color modal
+    await page.goto(server.resolvedUrls.local[0])
+    await loc('.setup form').waitFor()
+    await shot('create')
+    await loc('.colorTrigger').click()
+    await loc('.colorModal').waitFor()
+    await shot('color-modal')
+    await page.getByRole('button', { name: /海牛橙蓝/ }).click()
+    await page.getByRole('button', { name: /海浪蓝白/ }).click()
+    await click('完成配色')
+    await loc('input[maxlength]').fill('青岛海牛')
+    assert.ok(await button('创建俱乐部').isDisabled())
+    assert.match(await loc('.districtCard').innerText(), /百年老天泰/)
+    assert.match(await loc('.disclaimer').innerText(), /非商业球迷致敬/)
+    await loc('input[maxlength]').fill('市南新军FC')
+    if (width < 850) await button('创建俱乐部').tap()
+    else await click('创建俱乐部')
+    await loc('.table').waitFor()
+
+    // 2. League page + decluttered 5-tier modal
+    assert.ok(await loc('nav button.current').innerText().then((t) => t.includes('赛事')))
+    assert.ok(await loc('.tabs button.active').innerText().then((t) => t.includes('联赛')))
+    assert.equal(await loc('.tiers').count(), 0, 'top standalone .tiers bar must be removed')
+    assert.match(await loc('.tierPill').innerText(), /青丙/)
+    const prepBox = await loc('.prep').boundingBox()
+    const compBox = await loc('.competition').boundingBox()
+    if (width < 850) {
+      assert.ok(
+        prepBox.height > compBox.height,
+        'prep hero card should be taller than competition panel on mobile',
+      )
+      const scrollInfo = await loc('.compScroll').evaluate((el) => {
+        const before = {
+          scrollHeight: el.scrollHeight,
+          clientHeight: el.clientHeight,
+          scrollTop: el.scrollTop,
+        }
+        el.scrollTop = el.scrollHeight
+        const afterTop = el.scrollTop
+        const docTop = document.documentElement.scrollTop
+        el.scrollTop = 0
+        return { ...before, afterTop, docTop }
+      })
+      assert.ok(
+        scrollInfo.scrollHeight > scrollInfo.clientHeight,
+        'league standings should scroll internally on mobile',
+      )
+      assert.ok(scrollInfo.afterTop > 0, 'league standings should scroll smoothly')
+      assert.equal(scrollInfo.docTop, 0, 'page must not scroll when standings scrolls')
+    } else {
+      assert.ok(prepBox.width >= 340, 'prep hero card should be enlarged on desktop')
+    }
+    await shot('league')
+    assert.equal(await loc('.tr:not(.head)').count(), 9)
+    assert.match(await loc('.prepVenue').innerText(), /天泰体育场/)
+    assert.match(await loc('.prepIntel').innerText(), /同区德比/)
+    await loc('.codexBtn').click()
+    await loc('.codexModal').waitFor()
+    await shot('codex-players')
+    await click('岛城赛纪')
+    await shot('codex-chronicles')
+    await click('关闭')
+
+    // Open 5-tier ladder modal and switch to 巅峰 (cross-tier) and back to 青丙
+    await loc('.tierPill').click()
+    await loc('.tierModal').waitFor()
+    await shot('tier-modal')
+    await loc('.tierItem.masterTier').click()
+    assert.match(await loc('.tierPill').innerText(), /巅峰·跨级/)
+    await shot('master')
+    await loc('.tierPill').click()
+    await loc('.tierModal').waitFor()
+    await loc('.tierItem.myTier').click()
+    assert.match(await loc('.tierPill').innerText(), /^青丙/)
+
+    await click('本轮赛程')
+    await shot('fixtures')
+    await click('积分榜')
+    await click('对手四线对比')
+    await shot('compare')
+    await click('关闭')
+
+    // 3. Decluttered Lineup + Tactics Modal + Pointer Drag & Drop + Click Swap
+    await click('阵容')
+    await loc('.pitch').waitFor()
+    assert.equal(await loc('.boardTools button').count(), 3)
+    await shot('lineup-decluttered')
+
+    // Open Tactics Modal
+    await loc('.formChip').click()
+    await loc('.tacticsModal').waitFor()
+    await shot('tactics-modal')
+    await loc('.formCard', { hasText: '4-2-3-1' }).click()
+    await click('完成调整')
+    assert.equal(await loc('.pitchRow').count(), 5)
+    await shot('lineup')
+
+    // Helper: pointer drag from selector A to selector B
+    const dragCard = async (fromSel, toSel) => {
+      const a = await loc(fromSel).boundingBox()
+      const b = await loc(toSel).boundingBox()
+      assert.ok(a && b, 'drag endpoints must exist')
+      const ax = a.x + a.width / 2
+      const ay = a.y + a.height / 2
+      const bx = b.x + b.width / 2
+      const by = b.y + b.height / 2
+      await page.mouse.move(ax, ay)
+      await page.mouse.down()
+      const steps = 10
+      let sawGhost = false
+      for (let s = 1; s <= steps; s++) {
+        await page.mouse.move(ax + ((bx - ax) * s) / steps, ay + ((by - ay) * s) / steps)
+        if (s === steps) {
+          sawGhost = (await loc('.dragGhost').count()) > 0
+        }
+      }
+      await page.mouse.up()
+      return sawGhost
+    }
+
+    // 3a. Starter-to-Starter drag swap (0 <-> 1)
+    const p0Before = await loc('[data-roster-index="0"] strong').innerText()
+    const p1Before = await loc('[data-roster-index="1"] strong').innerText()
+    const sawStarterGhost = await dragCard('[data-roster-index="0"]', '[data-roster-index="1"]')
+    assert.ok(sawStarterGhost, 'starter drag must render floating .dragGhost')
+    assert.equal(await loc('[data-roster-index="0"] strong').innerText(), p1Before)
+    assert.equal(await loc('[data-roster-index="1"] strong').innerText(), p0Before)
+
+    // 3b. Bench-to-Starter upward drag swap (11 <-> 0)
+    const b11Before = await loc('[data-roster-index="11"] strong').innerText()
+    const s0Before = await loc('[data-roster-index="0"] strong').innerText()
+    const sawBenchGhost = await dragCard('[data-roster-index="11"]', '[data-roster-index="0"]')
+    assert.ok(sawBenchGhost, 'bench upward drag must render floating .dragGhost')
+    assert.equal(await loc('[data-roster-index="0"] strong').innerText(), b11Before)
+    assert.equal(await loc('[data-roster-index="11"] strong').innerText(), s0Before)
+
+    // 3c. Horizontal bench swipe must NOT trigger drag swap
+    const b11Rect = await loc('[data-roster-index="11"]').boundingBox()
+    await page.mouse.move(b11Rect.x + b11Rect.width / 2, b11Rect.y + b11Rect.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b11Rect.x + b11Rect.width / 2 - 48, b11Rect.y + b11Rect.height / 2)
+    assert.equal(await loc('.dragGhost').count(), 0, 'horizontal bench swipe must not start drag')
+    await page.mouse.up()
+    assert.equal(await loc('[data-roster-index="11"] strong').innerText(), s0Before)
+
+    // 3d. Click-to-swap still works (0 <-> 1)
+    const c0 = await loc('[data-roster-index="0"] strong').innerText()
+    const c1 = await loc('[data-roster-index="1"] strong').innerText()
+    await loc('[data-roster-index="0"]').click()
+    await loc('[data-roster-index="1"]').click()
+    assert.equal(await loc('[data-roster-index="0"] strong').innerText(), c1)
+    assert.equal(await loc('[data-roster-index="1"] strong').innerText(), c0)
+
+    // 4. Lineup "去养成 →" directly opens PlayerDetailModal, plus Academy decluttered & filter modal
+    await loc('.pitch .card').first().click()
+    await click('去养成 →')
+    await loc('.playerModal').waitFor()
+    await shot('player-modal')
+    await click('关闭')
+    assert.equal(await loc('.roster button').count(), 8)
+    assert.equal(await loc('.detail').count(), 0, 'permanent bottom .detail card must be removed')
+    await shot('academy')
+    await loc('.filterBtn').click()
+    await loc('.filterModal').waitFor()
+    await shot('filter-modal')
+    await loc('.filterModal button', { hasText: '前锋' }).click()
+    await loc('.filterModal .primary').click()
+    assert.match(await loc('.filterBtn').innerText(), /前锋/)
+    await loc('.filterBtn').click()
+    await loc('.filterModal button', { hasText: '重置' }).click()
+    await loc('.filterModal .primary').click()
+    await click('下一页')
+    await shot('roster-2')
+
+    // Switch back to 4-3-3 & click 一键最优
+    await click('战术布阵')
+    await loc('.formChip').click()
+    await loc('.formCard', { hasText: '4-3-3' }).click()
+    await click('完成调整')
+    await loc('.outlineGold').click()
+
+    // 5. Live match: calm "比赛进行中…" state (0 player markers) vs FM 2D highlight state (8 markers)
+    await click('赛事')
+    await click('开始比赛 -10⚡')
+    await loc('.pitch2d').waitFor()
+    if (width < 850)
+      assert.equal(
+        Math.round((await loc('.pitch2d').boundingBox()).height),
+        width === 375 ? 184 : 230,
+      )
+    // Wait briefly into calm phase (past 1.8s kickoff banner or wait for calm pill text)
+    await page.waitForFunction(
+      () => {
+        const field = document.querySelector('.field.calm')
+        const pill = document.querySelector('.statusPill')
+        return Boolean(field && pill && pill.textContent && pill.textContent.includes('比赛进行中'))
+      },
+      { timeout: 6000 },
+    )
+    assert.equal(
+      await loc('.pitch2d .marker').count(),
+      0,
+      'calm state must render zero 2D player markers',
+    )
+    await shot('live-calm')
+    await click('静音')
+    await click('取消静音')
+
+    // Measure from the browser click to the first rendered result, excluding driver polling.
+    await button('6x').evaluate((el) => {
+      el.addEventListener(
+        'click',
+        () => {
+          const began = window.performance.now()
+          const observer = new window.MutationObserver(() => {
+            if (document.querySelector('.rewards')) {
+              window.probe.elapsed = window.performance.now() - began
+              observer.disconnect()
+            }
+          })
+          observer.observe(document.body, { childList: true, subtree: true })
+        },
+        { capture: true, once: true },
+      )
+    })
+    await click('6x')
+    await loc('.field.replaying .shot').waitFor()
+    assert.equal(await loc('.pitch2d .marker').count(), 8)
+    await shot('live-highlight')
+    await loc('.rewards').waitFor({ timeout: 10000 })
+    const elapsed = await page.evaluate(() => window.probe.elapsed)
+    elapsedByViewport[`${width}x${height}`] = Math.round(elapsed)
+    console.log('6x', width, elapsed)
+    assert.ok(elapsed < 10000)
+    await shot('result')
+    await click('返回联赛')
+    assert.match(await button('恢复精力').innerText(), /90\/100/)
+    await click('恢复精力')
+    await click('恢复 50 精力 · 20 钻')
+    assert.match(await button('恢复精力').innerText(), /140\/100/)
+
+    // Replay from 近期战报 & verify highlight chips (including non-goal chance chips) + pause freeze
+    await click('近期战报')
+    await shot('reports')
+    await loc('.reports>button').first().click()
+    await click('6x')
+    await loc('.chips button').first().waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('.chips button').length >= 3, {
+      timeout: 8000,
+    })
+    const chipCount = await loc('.chips button').count()
+    assert.ok(chipCount >= 3, 'curated match highlights should render multiple replay chips')
+    await loc('.chips button').first().click()
+    await click('暂停')
+    await page.waitForTimeout(80)
+    assert.equal(await loc('.pitch2d .marker').count(), 8)
+    const frozen = await loc('.pitch2d').innerHTML()
+    await page.waitForTimeout(150)
+    assert.equal(await loc('.pitch2d').innerHTML(), frozen)
+    await click('跳过')
+    await click('返回联赛')
+
+    // 6. Arena
+    await click('排名赛')
+    assert.match(await loc('.arenaRange').innerText(), /可挑战前 10 名 · #90 ~ #99/)
+    const readRivalRanks = () =>
+      loc('.rivals article').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-rank'))))
+    const beforeRivals = await readRivalRanks()
+    assert.equal(beforeRivals.length, 4)
+    assert.ok(beforeRivals.every((r) => r >= 90 && r <= 99))
+    await shot('arena')
+    await click('刷新对手（免费）')
+    const afterRivals = await readRivalRanks()
+    assert.equal(afterRivals.length, 4)
+    assert.ok(afterRivals.every((r) => r >= 90 && r <= 99))
+    assert.notEqual(afterRivals.join(','), beforeRivals.join(','))
+    await click('完整排名榜')
+    await loc('.ladderModal').waitFor()
+    assert.equal(await loc('.ladderRow:not(.head)').count(), 10)
+    assert.match(await loc('.ladderRow[data-rank="1"]').innerText(), /青岛02黄金一代/)
+    await click('下一页')
+    assert.equal(await loc('.ladderRow[data-rank="11"]').count(), 1)
+    await click('我的位置')
+    assert.match(await loc('.ladderRow.mine[data-rank="100"]').innerText(), /市南新军FC/)
+    assert.match(await loc('.ladderRow.mine[data-rank="100"]').innerText(), /第100位入榜 · 最新加入/)
+    await click('Top 10')
+    assert.equal(await loc('.ladderRow[data-rank="1"]').count(), 1)
+    await click('尾席')
+    assert.equal(await loc('.ladderRow[data-rank="100"]').count(), 1)
+    await click('关闭')
+    await click('奖励规则')
+    const rulesText = await loc('.modal').innerText()
+    assert.match(rulesText, /408 钻/)
+    assert.match(rulesText, /同一对手挑战后需冷却 30 分钟/)
+    await shot('rules')
+    await click('关闭')
+
+    let tries = 0
+    while ((await loc('.rivals article[data-rank="99"]').count()) === 0 && tries++ < 10) {
+      await click('刷新对手（免费）')
+    }
+    assert.equal(await loc('.rivals article[data-rank="99"]').count(), 1)
+    const rival99Name = await loc('.rivals article[data-rank="99"] strong').innerText()
+    let wonRank = 100,
+      swappedId = 99
+    const triedIds = new Set()
+    for (let attempt = 0; attempt < 5 && wonRank === 100; attempt++) {
+      let card = loc('.rivals article[data-rank="99"]')
+      if (triedIds.has(99) || (await card.count()) === 0) {
+        card = loc('.rivals article:has(button:enabled)').first()
+      }
+      const targetRank = Number(await card.getAttribute('data-rank'))
+      const targetId = Number(await card.getAttribute('data-entry-id'))
+      const targetName = await card.locator('strong').innerText()
+      triedIds.add(targetId)
+      await card.locator('button').click()
+      if (attempt === 0) await shot('arena-live')
+      await click('跳过')
+      await loc('.modal').waitFor()
+      const txt = await loc('.modal').innerText()
+      if (new RegExp('挑战成功 · #' + targetRank).test(txt)) {
+        wonRank = targetRank
+        swappedId = targetId
+        assert.match(txt, new RegExp('与 ' + targetName + ' 互换排名：#100 → #' + targetRank))
+        await shot('arena-reward')
+      }
+      await click('返回排名赛')
+    }
+    assert.ok(wonRank < 100)
+    await click('完整排名榜')
+    await loc('.ladderModal').waitFor()
+    await click('我的位置')
+    assert.match(await loc(`.ladderRow.mine[data-rank="${wonRank}"]`).innerText(), /市南新军FC/)
+    assert.match(await loc(`.ladderRow[data-entry-id="${swappedId}"]`).innerText(), /冷却中/)
+    if (wonRank === 99)
+      assert.match(
+        await loc('.ladderRow:not(.mine)[data-rank="100"]').innerText(),
+        new RegExp(rival99Name),
+      )
+    await shot('arena-ladder')
+    await click('关闭')
+
+    // 7. Scout, Market, Academy continuous upgrade inside modal
+    await click('球探引援')
+    await shot('scout')
+    await loc('.elite .primary').click()
+    await shot('scout-active')
+    await loc('.elite .speed').click()
+    await loc('.elite .primary').click()
+    await loc('.prize.SR').waitFor()
+    await shot('captain')
+    await click('继续招募')
+    await loc('.community .primary').click()
+    await page.waitForTimeout(1200)
+    await shot('countdown')
+    await loc('.community .speed').click()
+    await loc('.community .primary').click()
+    await click('继续招募')
+    await click('转会')
+    await shot('market')
+    await loc('.market button:enabled').first().click()
+    assert.equal(await loc('.market article').count(), 5)
+    await click('阵容')
+    await click('球员养成')
+    await loc('.roster button').first().click()
+    await loc('.playerModal').waitFor()
+    await loc('.playerModal .primary').click()
+    assert.equal(await loc('.playerModal').count(), 1, 'player modal must stay open after upgrade')
+    await shot('level')
+    await click('关闭')
+
+    // 8. Settings, export/import, V2 migration, 5-back long names, legend + star-up + reduced-motion
+    await click('存档设置')
+    await shot('settings')
+    await page.getByRole('switch').first().click()
+    await page.getByRole('switch').last().click()
+    const saved = await exportSave()
+    assert.equal(saved.version, 4)
+    assert.ok(Array.isArray(saved.unlockedRealIds))
+    assert.equal(saved.stamina, 140)
+    assert.equal(saved.arena.rank, wonRank)
+    assert.equal(saved.arena.ladder.length, 100)
+    assert.equal(saved.arena.ladder[wonRank - 1], 0)
+    assert.equal(saved.arena.ladder[99], swappedId)
+    assert.ok(saved.arena.cooldowns[String(swappedId)] > saved.clockFloorMs)
+    assert.equal(saved.reports.length, 1)
+    assert.ok(saved.reports[0].events.some((e) => Boolean(e.highlight)))
+    assert.equal(saved.roster.length, 19)
+    const probe = await page.evaluate(() => window.probe)
+    assert.ok(probe.notes > 20 && probe.tracks.join('').includes('010'))
+    for (const name of ['flare', 'pulse', 'pop']) assert.ok(probe.animations.includes(name))
+
+    await page.reload()
+    await loc('.table').waitFor()
+    assert.ok(await loc('nav button.current').innerText().then((t) => t.includes('赛事')))
+    assert.ok(await loc('.tabs button.active').innerText().then((t) => t.includes('联赛')))
+    await click('存档设置')
+    assert.equal(await loc('[role=switch][aria-checked=false]').count(), 2)
+    await click('重置游戏')
+    await click('确认删除全部进度')
+    await click('从备份恢复')
+    await restore(saved)
+    await loc('.table').waitFor()
+    await click('存档设置')
+    assert.deepEqual(
+      { ...(await exportSave()), clockFloorMs: 0 },
+      { ...saved, clockFloorMs: 0 },
+    )
+
+    // Arena cooldown persistence check
+    const champSave = {
+      ...saved,
+      arena: {
+        ...saved.arena,
+        rank: 1,
+        bestRank: 1,
+        triesLeft: 5,
+        buysToday: 0,
+        ladder: [0, ...Array.from({ length: 99 }, (_, i) => i + 1)],
+        cooldowns: {},
+      },
+    }
+    await restore(champSave)
+    await click('排名赛')
+    const targetCard = loc('.rivals article[data-rank="2"]')
+    await targetCard.locator('button').click()
+    await click('跳过')
+    await loc('.modal').waitFor()
+    await click('返回排名赛')
+    const coolBtn = loc('.rivals article[data-rank="2"] button')
+    assert.ok(await coolBtn.isDisabled(), 'cooled rival button must be disabled')
+    const firstLabel = await coolBtn.innerText()
+    assert.match(firstLabel, /^冷却 (29|30):\d{2}$/)
+    await shot('arena-cooldown')
+    await page.waitForTimeout(1200)
+    const secondLabel = await coolBtn.innerText()
+    assert.match(secondLabel, /^冷却 (29|30):\d{2}$/)
+    assert.notEqual(secondLabel, firstLabel, 'cooldown countdown must tick live')
+    await click('完整排名榜')
+    await loc('.ladderModal').waitFor()
+    assert.match(await loc('.ladderRow[data-rank="2"]').innerText(), /冷却中/)
+    await shot('arena-cooldown-ladder')
+    await click('关闭')
+    await page.reload()
+    await loc('.table').waitFor()
+    await click('排名赛')
+    const afterReloadBtn = loc('.rivals article[data-rank="2"] button')
+    assert.ok(await afterReloadBtn.isDisabled(), 'cooldown must persist after reload')
+    assert.match(await afterReloadBtn.innerText(), /^冷却 (29|30):\d{2}$/)
+
+    // V2 import migration check
+    await click('存档设置')
+    const old = {
+      ...saved,
+      version: 2,
+      divisions: saved.divisions.slice(0, 3),
+      milestones: saved.milestones.slice(0, 3),
+      results: saved.results.filter((r) => r.league < 3),
+    }
+    for (const k of [
+      'arena',
+      'scout',
+      'lastNoonKey',
+      'clockFloorMs',
+      'dailyNotice',
+      'gems',
+      'stamina',
+      'staminaBuysToday',
+      'unlockedRealIds',
+    ])
+      delete old[k]
+    for (const event of old.reports[0].events) {
+      delete event.goal
+      delete event.highlight
+    }
+    delete old.award.gems
+    delete old.award.flavorLabel
+    delete old.award.flavorBonus
+    await restore(old)
+    await shot('v2-import')
+    await click('存档设置')
+    const migrated = await exportSave()
+    assert.equal(migrated.version, 4)
+    assert.equal(migrated.gems, 120)
+    assert.equal(migrated.results.length, 20)
+    assert.deepEqual(migrated.reports, old.reports)
+
+    // Extreme long-name 5-back formation stress test
+    const longNames = ['斯特兰德贝里', '安杰尔科维奇', '阿布都合力力', '内尔松·卢斯', '梅米舍维奇']
+    const longSave = {
+      ...migrated,
+      formation: '5-3-2',
+      roster: migrated.roster.map((p, i) =>
+        i >= 5 && i < 10
+          ? { ...p, name: longNames[i - 5], role: 'DEF', grade: 'UR', shirtNo: 10 + i, clubTag: '青岛海牛' }
+          : p,
+      ),
+    }
+    await restore(longSave)
+    await click('阵容')
+    await loc('.pitch').waitFor()
+    const pitchText = await loc('.pitch').innerText()
+    assert.match(pitchText, /斯特兰德/)
+    assert.match(pitchText, /安杰尔科/)
+    assert.match(pitchText, /阿布都合/)
+    assert.match(pitchText, /卢斯/)
+    await shot('longname-5back')
+    await click('存档设置')
+    await restore(migrated)
+
+    // Legend reveal, star-up in PlayerDetailModal, reduced-motion
+    await click('存档设置')
+    await page.getByRole('switch').first().click()
+    await page.getByRole('switch').last().click()
+    const legends = { ...migrated, badges: 10, milestones: [true, false, false, false, false] }
+    legends.scout.tasks.legend = {
+      durationMs: 300000,
+      completesAtMs: migrated.clockFloorMs,
+      debut: false,
+      players: ['SR', 'SSR', 'UR', 'SR', 'SSR'].map((grade, i) => ({ ...saved.roster[i], grade })),
+    }
+    await restore(legends)
+    await click('球探引援')
+    await loc('.legend .primary').click()
+    await shot('legend')
+    await click('继续招募')
+    await click('阵容')
+    await click('球员养成')
+    await loc('.roster button').first().click()
+    await loc('.playerModal').waitFor()
+    await loc('.playerModal .secondary').click()
+    assert.equal(await loc('.playerModal').count(), 1, 'player modal must stay open after star-up')
+    await shot('star')
+    await click('关闭')
+    const animations = await page.evaluate(() => window.probe.animations)
+    for (const name of ['sweep', 'halo', 'pulse']) assert.ok(animations.includes(name))
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await click('球探引援')
+    await shot('reduced-motion')
+    assert.equal(
+      await loc('.resources button')
+        .first()
+        .evaluate((el) => window.getComputedStyle(el).animationName),
+      'none',
+    )
+    assert.deepEqual(errors, [])
+    await writeFile(
+      folder + '/evidence.json',
+      JSON.stringify({ width, height, elapsed, probe, animations, errors, evidence }, null, 2),
+    )
+    await page.close()
   }
-  const targetRank=Number(await card.getAttribute('data-rank'))
-  const targetId=Number(await card.getAttribute('data-entry-id'))
-  const targetName=await card.locator('strong').innerText()
-  triedIds.add(targetId)
-  await card.locator('button').click()
-  if(attempt===0)await shot('arena-live')
-  await click('跳过')
-  await loc('.modal').waitFor()
-  const txt=await loc('.modal').innerText()
-  if(new RegExp('挑战成功 · #'+targetRank).test(txt)){
-   wonRank=targetRank
-   swappedId=targetId
-   assert.match(txt,new RegExp('与 '+targetName+' 互换排名：#100 → #'+targetRank))
-   await shot('arena-reward')
-  }
-  await click('返回排名赛')
- }
- assert.ok(wonRank<100)
- await click('完整排名榜')
- await loc('.ladderModal').waitFor()
- await click('我的位置')
- assert.match(await loc(`.ladderRow.mine[data-rank="${wonRank}"]`).innerText(),/市南新军FC/)
- assert.match(await loc(`.ladderRow[data-entry-id="${swappedId}"]`).innerText(),/冷却中/)
- if(wonRank===99)assert.match(await loc('.ladderRow:not(.mine)[data-rank="100"]').innerText(),new RegExp(rival99Name))
- await shot('arena-ladder')
- await click('关闭')
- await click('球探引援');await shot('scout')
- await loc('.elite .primary').click()
- await shot('scout-active')
- await loc('.elite .speed').click()
- await loc('.elite .primary').click()
- await loc('.prize.SR').waitFor()
- await shot('captain');await click('继续招募')
- await loc('.community .primary').click()
- await page.waitForTimeout(1200)
- await shot('countdown')
- await loc('.community .speed').click()
- await loc('.community .primary').click()
- await click('继续招募')
- await click('转会');await shot('market')
- await loc('.market button:enabled').first().click()
- assert.equal(await loc('.market article').count(),5)
- await click('阵容');await click('球员养成');await loc('.detail .primary').click()
- await shot('level')
- await click('存档设置');await shot('settings')
- await page.getByRole('switch').first().click()
- await page.getByRole('switch').last().click()
- const saved=await exportSave()
- assert.equal(saved.version,4)
- assert.ok(Array.isArray(saved.unlockedRealIds))
- assert.equal(saved.stamina,140)
- assert.equal(saved.arena.rank,wonRank)
- assert.equal(saved.arena.ladder.length,100)
- assert.equal(saved.arena.ladder[wonRank-1],0)
- assert.equal(saved.arena.ladder[99],swappedId)
- assert.ok(saved.arena.cooldowns[String(swappedId)]>saved.clockFloorMs)
- assert.equal(saved.reports.length,1)
- assert.equal(saved.roster.length,19)
- const probe=await page.evaluate(()=>window.probe)
- assert.ok(probe.notes>20&&probe.tracks.join('').includes('010'))
- for(const name of ['flare','pulse','pop'])assert.ok(probe.animations.includes(name))
- await page.reload()
- await loc('.table').waitFor()
- assert.ok(await loc('nav button.current').innerText().then(t=>t.includes('赛事')))
- assert.ok(await loc('.tabs button.active').innerText().then(t=>t.includes('联赛')))
- await click('存档设置')
- assert.equal(await loc('[role=switch][aria-checked=false]').count(),2)
- await click('重置游戏');await click('确认删除全部进度')
- await click('从备份恢复');await restore(saved)
- await loc('.table').waitFor()
- assert.ok(await loc('nav button.current').innerText().then(t=>t.includes('赛事')))
- assert.ok(await loc('.tabs button.active').innerText().then(t=>t.includes('联赛')))
- await click('存档设置');assert.deepEqual({...await exportSave(),clockFloorMs:0},{...saved,clockFloorMs:0})
- // Live arena cooldown card, disabled button, full-ladder badge & reload persistence check
- const champSave={
-  ...saved,
-  arena:{
-   ...saved.arena,
-   rank:1,
-   bestRank:1,
-   triesLeft:5,
-   buysToday:0,
-   ladder:[0,...Array.from({length:99},(_,i)=>i+1)],
-   cooldowns:{},
-  },
- }
- await restore(champSave)
- await click('排名赛')
- const targetCard=loc('.rivals article[data-rank="2"]')
- await targetCard.locator('button').click()
- await click('跳过')
- await loc('.modal').waitFor()
- await click('返回排名赛')
- const coolBtn=loc('.rivals article[data-rank="2"] button')
- assert.ok(await coolBtn.isDisabled(),'cooled rival button must be disabled')
- const firstLabel=await coolBtn.innerText()
- assert.match(firstLabel,/^冷却 (29|30):\d{2}$/)
- await shot('arena-cooldown')
- await page.waitForTimeout(1200)
- const secondLabel=await coolBtn.innerText()
- assert.match(secondLabel,/^冷却 (29|30):\d{2}$/)
- assert.notEqual(secondLabel,firstLabel,'cooldown countdown must tick live')
- await click('完整排名榜')
- await loc('.ladderModal').waitFor()
- assert.match(await loc('.ladderRow[data-rank="2"]').innerText(),/冷却中/)
- await shot('arena-cooldown-ladder')
- await click('关闭')
- await page.reload()
- await loc('.table').waitFor()
- assert.ok(await loc('nav button.current').innerText().then(t=>t.includes('赛事')))
- await click('排名赛')
- const afterReloadBtn=loc('.rivals article[data-rank="2"] button')
- assert.ok(await afterReloadBtn.isDisabled(),'cooldown must persist after reload')
- assert.match(await afterReloadBtn.innerText(),/^冷却 (29|30):\d{2}$/)
- await click('存档设置')
- const old={...saved,version:2,divisions:saved.divisions.slice(0,3),milestones:saved.milestones.slice(0,3),results:saved.results.filter(r=>r.league<3)}
- for(const k of ['arena','scout','lastNoonKey','clockFloorMs','dailyNotice','gems','stamina','staminaBuysToday','unlockedRealIds'])delete old[k]
- for(const event of old.reports[0].events)delete event.goal
- delete old.award.gems
- delete old.award.flavorLabel
- delete old.award.flavorBonus
- await restore(old);await shot('v2-import');await click('存档设置')
- const migrated=await exportSave()
- assert.equal(migrated.version,4)
- assert.equal(migrated.gems,120)
- assert.equal(migrated.results.length,20)
- assert.deepEqual(migrated.reports,old.reports)
- // Extreme long-name 5-back formation stress test on 375px & all viewports
- const longNames=['斯特兰德贝里','安杰尔科维奇','阿布都合力力','内尔松·卢斯','梅米舍维奇']
- const longSave={
-  ...migrated,
-  formation:'5-3-2',
-  roster:migrated.roster.map((p,i)=>i>=5&&i<10?{...p,name:longNames[i-5],role:'DEF',grade:'UR',shirtNo:10+i,clubTag:'青岛海牛'}:p),
- }
- await restore(longSave)
- await click('阵容')
- await loc('.pitch').waitFor()
- const pitchText=await loc('.pitch').innerText()
- assert.match(pitchText,/斯特兰德/)
- assert.match(pitchText,/安杰尔科/)
- assert.match(pitchText,/阿布都合/)
- assert.match(pitchText,/卢斯/)
- await shot('longname-5back')
- await click('存档设置')
- await restore(migrated)
- await click('存档设置')
- await page.getByRole('switch').first().click()
- await page.getByRole('switch').last().click()
- const legends={...migrated,badges:10,milestones:[true,false,false,false,false]}
- legends.scout.tasks.legend={durationMs:300000,completesAtMs:migrated.clockFloorMs,debut:false,players:['SR','SSR','UR','SR','SSR'].map((grade,i)=>({...saved.roster[i],grade}))}
- await restore(legends)
- await click('球探引援')
- await loc('.legend .primary').click()
- await shot('legend')
- await click('继续招募')
- await click('阵容');await click('球员养成');await loc('.detail .secondary').click()
- await shot('star')
- const animations=await page.evaluate(()=>window.probe.animations)
- for(const name of ['sweep','halo','pulse'])assert.ok(animations.includes(name))
- await page.emulateMedia({reducedMotion:'reduce'})
- await click('球探引援');await shot('reduced-motion')
- assert.equal(await loc('.resources button').first().evaluate(el=>window.getComputedStyle(el).animationName),'none')
- assert.deepEqual(errors,[])
- await writeFile(folder+'/evidence.json',JSON.stringify({width,height,elapsed,probe,animations,errors,evidence},null,2))
- await page.close()
- }
-}finally{
- await browser?.close()
- await new Promise(resolve=>server.httpServer.close(resolve))
+  console.log('ALL 4 VIEWPORTS PASSED! 6x elapsed (ms):', elapsedByViewport)
+} finally {
+  await browser?.close()
+  await new Promise((resolve) => server.httpServer.close(resolve))
 }

@@ -50,14 +50,24 @@ const player = z.object({
   bio: z.string().max(40).optional(),
 })
 const pair = z.tuple([int, int])
+const actor = z.object({ name: playerName, number: int.min(1).max(99) })
+const highlightSchema = z.object({
+  outcome: z.enum(['goal', 'save', 'post', 'miss']),
+  attackSide: z.union([z.literal(0), z.literal(1)]),
+  template: z.enum(goalTemplates),
+  shooter: actor,
+  assist: actor,
+  keeper: actor.optional(),
+})
 const event = z.object({
   goal: z
     .object({
       template: z.enum(goalTemplates),
-      scorer: z.object({ name: playerName, number: int.min(1).max(99) }),
-      assist: z.object({ name: playerName, number: int.min(1).max(99) }),
+      scorer: actor,
+      assist: actor,
     })
     .optional(),
+  highlight: highlightSchema.optional(),
   minute: int.max(90),
   virtualTimeMs: int.max(58000),
   kind: z.enum(['start', 'half', 'end', 'goal', 'save', 'corner', 'yellow', 'skill', 'attack']),
@@ -100,6 +110,18 @@ function validReportEvents(r: {
       const s = e.stats
       return (
         (!e.goal || (e.kind === 'goal' && e.goal.assist.number !== e.goal.scorer.number)) &&
+        (!e.highlight ||
+          (e.highlight.assist.number !== e.highlight.shooter.number &&
+            ((e.highlight.outcome === 'goal' &&
+              e.kind === 'goal' &&
+              e.side === e.highlight.attackSide) ||
+              (e.highlight.outcome === 'save' &&
+                e.kind === 'save' &&
+                e.side !== null &&
+                e.side !== e.highlight.attackSide) ||
+              ((e.highlight.outcome === 'post' || e.highlight.outcome === 'miss') &&
+                e.kind === 'attack' &&
+                e.side === e.highlight.attackSide)))) &&
         (e.kind !== 'goal' || e.side !== null) &&
         (!i || e.virtualTimeMs > r.events[i - 1]!.virtualTimeMs) &&
         s.possession[0] + s.possession[1] === 100 &&

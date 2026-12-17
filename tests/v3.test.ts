@@ -43,7 +43,7 @@ describe('虚拟回放',()=>{
  const after=preview(g)
  spy.mockRestore()
  expect(before.events.filter(e=>e.goal)).toHaveLength(2)
- const strip=(r:typeof before)=>r.events.map(e=>({...e,goal:undefined}))
+ const strip=(r:typeof before)=>r.events.map(e=>({...e,goal:undefined,highlight:undefined}))
  expect(strip(before)).toEqual(strip(after))
  })
 })
@@ -352,7 +352,7 @@ describe('v2 → v3',()=>{
  stat.target=stat.shots=[5,5]
  s=settle({...s,stamina:100},r)
  }
- for(const e of s.reports.flatMap(r=>r.events))delete e.goal
+ for(const e of s.reports.flatMap(r=>r.events)){delete e.goal;delete e.highlight}
  const old={...s,version:2,award:{...s.award,change:0},milestones:[true,true,true]}
  const next=migrate(old)
  expect(next).toMatchObject({version:4,seed:old.seed,gems:370,coins:old.coins,stamina:100,award:{change:1,gems:0}})

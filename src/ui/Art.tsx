@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, PointerEventHandler } from 'react'
 import type { Club, Player } from '../types'
 import { colors, positions } from '../data'
 import { formatPitchName } from '../engine/matchFlavor'
@@ -167,13 +167,23 @@ export function PlayerCard({
   selected = false,
   role = p.role,
   penalty = 1,
+  rosterIndex,
+  slotRole,
+  extraClass = '',
+  dropHint,
   onClick,
+  onPointerDown,
 }: {
   p: Player
   selected?: boolean
   role?: Player['role']
   penalty?: number
+  rosterIndex?: number
+  slotRole?: Player['role']
+  extraClass?: string
+  dropHint?: string | undefined
   onClick?: () => void
+  onPointerDown?: PointerEventHandler<HTMLButtonElement>
 }) {
   const content = (
     <>
@@ -185,11 +195,17 @@ export function PlayerCard({
         {p.shirtNo ? `#${p.shirtNo} ` : `Lv.${p.level} `}OVR {ovr(p)}
       </span>
       {penalty < 1 && <em>{Math.round(penalty * 100)}%</em>}
+      {dropHint && <i className="dropBadge">{dropHint}</i>}
     </>
   )
-  const props = { className: 'card ' + (selected ? 'selected' : ''), style: tint(colors[p.grade]) }
-  return onClick ? (
-    <button type="button" {...props} onClick={onClick}>
+  const cls = 'card' + (selected ? ' selected' : '') + (extraClass ? ' ' + extraClass : '')
+  const dataProps = {
+    ...(rosterIndex !== undefined ? { 'data-roster-index': rosterIndex } : {}),
+    ...(slotRole !== undefined ? { 'data-slot-role': slotRole } : {}),
+  }
+  const props = { className: cls, style: tint(colors[p.grade]), ...dataProps }
+  return onClick || onPointerDown ? (
+    <button type="button" {...props} onClick={onClick} onPointerDown={onPointerDown}>
       {content}
     </button>
   ) : (

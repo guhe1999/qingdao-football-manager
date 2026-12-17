@@ -1,4 +1,4 @@
-import {createGoalClip} from './goalReplay'
+import { createGoalClip, createHighlightClip, replayLength } from './goalReplay'
 import {
   landmarks,
   playByPlay,
@@ -39,6 +39,8 @@ export function simulate(home: Team, away: Team, seed: number, neutral = false, 
   const events: MatchEvent[] = [],
     own = away.id === 0 ? 1 : 0,
     scores = teams[own].lineup.map(() => 6)
+  const nonGoalGapMs = replayLength * 2
+  let lastHighlightMs = -nonGoalGapMs
   function emit(minute: number, kind: Kind, side: 0 | 1 | null, text: string) {
     const ratings = scores
       .map((score, i) => ({
@@ -134,7 +136,11 @@ export function simulate(home: Team, away: Team, seed: number, neutral = false, 
         side,
         `进球！${player.name}${player.skill ? '发动【' + player.skill + '】' : ''}${pick(flavor, finishes)}，${t.name}得分！ ${score()}`,
       )
-      events.at(-1)!.goal=createGoalClip(t,a,replayRng)
+      const cur = events.at(-1)!
+      const goalClip = createGoalClip(t, a, replayRng)
+      cur.goal = goalClip
+      cur.highlight = createHighlightClip(t, a, 'goal', side, replayRng, teams[other], goalClip)
+      lastHighlightMs = cur.virtualTimeMs
     } else if (chance < 0.42) {
       stat.target[side]++
       if (other === own) update(10, 0.5)
@@ -144,9 +150,27 @@ export function simulate(home: Team, away: Team, seed: number, neutral = false, 
         other,
         `${keeper.name}${pick(flavor, saves).replace('{name}', player.name)}`,
       )
+      const cur = events.at(-1)!
+      if (replayRng() < 0.45 && cur.virtualTimeMs - lastHighlightMs >= nonGoalGapMs) {
+        cur.highlight = createHighlightClip(t, a, 'save', side, replayRng, teams[other])
+        lastHighlightMs = cur.virtualTimeMs
+      }
     } else {
       if (side === own) update(a, 0.2)
-      emit(minute, 'attack', side, player.name + pick(rng, playByPlay))
+      const text = player.name + pick(rng, playByPlay)
+      emit(minute, 'attack', side, text)
+      const cur = events.at(-1)!
+      const isNearMiss = /滑门而过|边网/.test(text)
+      const isWoodwork = /立柱|门柱|横梁/.test(text)
+      const hitChance = replayRng() < 0.18
+      if (
+        (isNearMiss || isWoodwork || hitChance) &&
+        cur.virtualTimeMs - lastHighlightMs >= nonGoalGapMs
+      ) {
+        const outcome = isNearMiss ? 'miss' : isWoodwork ? 'post' : 'miss'
+        cur.highlight = createHighlightClip(t, a, outcome, side, replayRng, teams[other])
+        lastHighlightMs = cur.virtualTimeMs
+      }
     }
   }
   emit(90, 'end', null, `全场结束 · ${home.name} ${score()} ${away.name}`)

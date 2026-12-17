@@ -1,19 +1,26 @@
-import {audio,useAudio} from '../state/audio'
-import {Volume2,VolumeX} from 'lucide-react'
-import {useEffect,useRef,useState} from 'react'
-import {Trophy} from 'lucide-react'
-import type {MatchEvent,Report,SaveGame} from '../types'
-import {leagueNames} from '../data'
-import {counter,team} from '../engine/rating'
-import {duration} from '../engine/matchSimulator'
-import {replayLength} from '../engine/goalReplay'
-import {advance,leagueOf,maxRounds} from '../engine/leagueScheduler'
-import {arenaPlayerTeam,type ArenaReport,type arenaReward} from '../engine/arena'
-import {commit} from '../state/gameStore'
-import {ReplayController,visible} from '../state/replayController'
-import {Crest} from './Art'
-import {Pitch2D} from './Pitch2D'
-import {Modal} from './Management'
+import { audio, useAudio } from '../state/audio'
+import { Shield, Trophy, Volume2, VolumeX, Wind, Zap } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import type { HighlightOutcome, MatchEvent, Report, SaveGame } from '../types'
+import { leagueNames } from '../data'
+import { counter, team } from '../engine/rating'
+import { duration } from '../engine/matchSimulator'
+import { replayLength, resolveHighlightClip, revealAt } from '../engine/goalReplay'
+import { advance, leagueOf, maxRounds } from '../engine/leagueScheduler'
+import { arenaPlayerTeam, type ArenaReport, type arenaReward } from '../engine/arena'
+import { commit } from '../state/gameStore'
+import { ReplayController, visible } from '../state/replayController'
+import { Crest } from './Art'
+import { Pitch2D } from './Pitch2D'
+import { Modal } from './Management'
+
+function ChipIcon({ outcome }: { outcome: HighlightOutcome }) {
+  if (outcome === 'goal') return <span aria-hidden="true">⚽</span>
+  if (outcome === 'save') return <Shield size={11} />
+  if (outcome === 'post') return <Zap size={11} />
+  return <Wind size={11} />
+}
+
 export function Live({
   g,
   r,
@@ -25,18 +32,20 @@ export function Live({
   history: boolean
   finish: () => void
 }) {
-  const prefs=useAudio()
-  useEffect(()=>{
+  const prefs = useAudio()
+  useEffect(() => {
     audio.setTrack('live')
     audio.sound('start')
-    return ()=>audio.setTrack('lobby')
-  },[])
+    return () => audio.setTrack('lobby')
+  }, [])
   const [clock] = useState(() => new ReplayController(performance.now()))
   const [time, set] = useState(0),
     [speed, setSpeed] = useState<1 | 3 | 6>(1),
     [paused, pause] = useState(false),
-    [manual,replay]=useState<{event:MatchEvent;at:number}|null>(null)
+    [manual, replay] = useState<{ event: MatchEvent; at: number } | null>(null)
   const finished = useRef(false)
+  const lastSoundKey = useRef('')
+
   useEffect(() => {
     let frame = 0
     const tick = (now: number) => {
@@ -52,7 +61,9 @@ export function Live({
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [clock, finish])
-  const matchTeam = (id: number) => (r.league < 0 && id !== 0 ? arenaPlayerTeam(id, g.club.name) : team(g, id))
+
+  const matchTeam = (id: number) =>
+    r.league < 0 && id !== 0 ? arenaPlayerTeam(id, g.club.name) : team(g, id)
   const home = matchTeam(r.home),
     away = matchTeam(r.away)
   const opponentTeam = r.home === 0 ? away : home
@@ -69,45 +80,174 @@ export function Live({
     pause(false)
   }
 
- const goals=feed.filter(e=>e.kind==='goal')
- const goal=manual&&time-manual.at<replayLength?manual.event:goals.slice().reverse().find(e=>time-e.virtualTimeMs<=replayLength)
- const elapsed=time-(manual&&goal===manual.event?manual.at:goal?.virtualTimeMs??0)
- useEffect(()=>{
- if(goal)audio.sound(goal.side===our?'home':'away')
- },[goal,manual,our])
- return <section className="live">
- <header className="panel scoreboard">
- <div className="spread"><span>{history?'战报回放':r.league<0?'排名赛 · 白沙湾基地':leagueNames[r.league]+' · R'+r.round} · {venueLabel}{opponentTeam.coach?' · '+opponentTeam.coach:''}</span><div className="spread"><button className="mute" aria-label={prefs.muted?"取消静音":"静音"} onClick={()=>audio.change("muted")}>{prefs.muted?<VolumeX/>:<Volume2/>}</button><b className="clock">{minute}′</b></div></div>
- <div className="scores"><Crest club={home}/><strong>{home.name}</strong><b>{stats.goals.join(' - ')}</b><strong>{away.name}</strong><Crest club={away}/></div>
- <small className={c<1?'red':'green'}>{r.styles[our]} · {c===1?'战术相同':c>1?'战术克制 +12%':'被克制 −6%'}</small>
- </header>
- <Pitch2D home={home} away={away} event={last} time={time} goal={goal} elapsed={elapsed}/>
- <div className="controls panel">
- <div className="buttons">{([1,3,6] as const).map(s=><button className={speed===s&&!paused?'active':''} key={s} onClick={()=>switchSpeed(s)}>{s}x</button>)}
- <button onClick={()=>{clock.change(performance.now(),paused?speed:0);pause(!paused)}}>{paused?'继续':'暂停'}</button>
- <button onClick={()=>clock.skip()}>跳过</button></div>
- <div className="timeline"><i style={{width:time/duration*100+'%'}}/></div>
- <div className="chips">{!goals.length&&<small>进球后可点选回放</small>}{goals.map(e=><button key={e.minute} onClick={()=>replay({event:e,at:time})}>⚽ {e.minute}′</button>)}</div>
- </div>
- <div className="panel feed">{feed.slice(-4).reverse().map(e=><article key={e.virtualTimeMs} className={e.kind}><b>{e.minute}′</b><span>{e.text}</span></article>)}</div>
- <div className="panel stats">{(['possession','shots','target'] as const).map((key,i)=>{
- const [a,b]=stats[key]
- return <div key={key}><div className="spread">{['控球','射门','射正'][i]}<b>{i===0?a+'%':a+' - '+b}</b></div>
- <div className="statbar"><i style={{width:(a+b?a/(a+b):.5)*100+'%'}}/></div></div>
- })}</div>
- </section>
+  const hasCuratedHighlights = r.events.some((e) => Boolean(e.highlight))
+  const highlights = feed.filter((e) => (hasCuratedHighlights ? Boolean(e.highlight) : e.kind === 'goal'))
+  const activeHighlight =
+    manual && time - manual.at >= 0 && time - manual.at < replayLength
+      ? manual.event
+      : highlights
+          .slice()
+          .reverse()
+          .find((e) => time - e.virtualTimeMs >= 0 && time - e.virtualTimeMs <= replayLength)
+  const elapsed =
+    time -
+    (manual && activeHighlight === manual.event
+      ? manual.at
+      : (activeHighlight?.virtualTimeMs ?? 0))
+
+  const activeClip = activeHighlight ? resolveHighlightClip(activeHighlight, home, away) : undefined
+  const activeRevealed = Boolean(activeClip && elapsed / replayLength >= revealAt)
+  const activeKey = activeHighlight
+    ? `${activeHighlight.virtualTimeMs}-${manual && activeHighlight === manual.event ? manual.at : 'auto'}`
+    : ''
+
+  useEffect(() => {
+    if (activeClip?.outcome === 'goal' && activeRevealed && activeKey !== lastSoundKey.current) {
+      lastSoundKey.current = activeKey
+      audio.sound(activeClip.attackSide === our ? 'home' : 'away')
+    }
+  }, [activeClip, activeRevealed, activeKey, our])
+
+  return (
+    <section className="live">
+      <header className="panel scoreboard">
+        <div className="spread">
+          <span>
+            {history ? '战报回放' : r.league < 0 ? '排名赛 · 白沙湾基地' : leagueNames[r.league] + ' · R' + r.round}{' '}
+            · {venueLabel}
+            {opponentTeam.coach ? ' · ' + opponentTeam.coach : ''}
+          </span>
+          <div className="spread">
+            <button
+              className="mute"
+              aria-label={prefs.muted ? '取消静音' : '静音'}
+              onClick={() => audio.change('muted')}
+            >
+              {prefs.muted ? <VolumeX /> : <Volume2 />}
+            </button>
+            <b className="clock">{minute}′</b>
+          </div>
+        </div>
+        <div className="scores">
+          <Crest club={home} />
+          <strong>{home.name}</strong>
+          <b>{stats.goals.join(' - ')}</b>
+          <strong>{away.name}</strong>
+          <Crest club={away} />
+        </div>
+        <small className={c < 1 ? 'red' : 'green'}>
+          {r.styles[our]} · {c === 1 ? '战术相同' : c > 1 ? '战术克制 +12%' : '被克制 −6%'}
+        </small>
+      </header>
+      <Pitch2D
+        home={home}
+        away={away}
+        event={last}
+        time={time}
+        minute={minute}
+        highlightEvent={activeHighlight}
+        elapsed={elapsed}
+      />
+      <div className="controls panel">
+        <div className="buttons">
+          {([1, 3, 6] as const).map((s) => (
+            <button
+              className={speed === s && !paused ? 'active' : ''}
+              key={s}
+              onClick={() => switchSpeed(s)}
+            >
+              {s}x
+            </button>
+          ))}
+          <button
+            onClick={() => {
+              clock.change(performance.now(), paused ? speed : 0)
+              pause(!paused)
+            }}
+          >
+            {paused ? '继续' : '暂停'}
+          </button>
+          <button onClick={() => clock.skip()}>跳过</button>
+        </div>
+        <div className="timeline">
+          <i style={{ width: (time / duration) * 100 + '%' }} />
+          {highlights.map((e) => {
+            const outcome = e.highlight?.outcome ?? 'goal'
+            return (
+              <span
+                key={e.virtualTimeMs}
+                className={'tMark ' + (outcome === 'goal' ? 'tGoal' : 'tChance')}
+                style={{ left: (e.virtualTimeMs / duration) * 100 + '%' }}
+              />
+            )
+          })}
+        </div>
+        <div className="chips">
+          {!highlights.length && <small>精彩回合后可点选回放</small>}
+          {highlights.map((e) => {
+            const outcome = e.highlight?.outcome ?? 'goal'
+            const isCurrent = activeHighlight === e
+            return (
+              <button
+                key={e.virtualTimeMs}
+                className={
+                  (outcome === 'goal' ? 'chipGoal' : 'chipChance') + (isCurrent ? ' chipActive' : '')
+                }
+                onClick={() => replay({ event: e, at: time })}
+              >
+                <ChipIcon outcome={outcome} /> {e.minute}′
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="panel feed">
+        {feed
+          .slice(-4)
+          .reverse()
+          .map((e) => (
+            <article
+              key={e.virtualTimeMs}
+              className={e.kind + (e.highlight && e.kind !== 'goal' ? ' chance' : '')}
+            >
+              <b>{e.minute}′</b>
+              <span>{e.text}</span>
+            </article>
+          ))}
+      </div>
+      <div className="panel stats">
+        {(['possession', 'shots', 'target'] as const).map((key, i) => {
+          const [a, b] = stats[key]
+          return (
+            <div key={key}>
+              <div className="spread">
+                {['控球', '射门', '射正'][i]}
+                <b>{i === 0 ? a + '%' : a + ' - ' + b}</b>
+              </div>
+              <div className="statbar">
+                <i style={{ width: (a + b ? a / (a + b) : 0.5) * 100 + '%' }} />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
 }
+
 export function Summary({
   g,
   r,
-  history,arena,reward,
+  history,
+  arena,
+  reward,
   exit,
 }: {
   g: SaveGame
   r: Report
   history: boolean
-  arena:ArenaReport|undefined
-  reward:ReturnType<typeof arenaReward>|undefined
+  arena: ArenaReport | undefined
+  reward: ReturnType<typeof arenaReward> | undefined
   exit: (n: number) => void
 }) {
   const award = g.award,
@@ -115,17 +255,44 @@ export function Summary({
     byeEnd = season && award?.match === 0 && award?.ticket === 0
   const [a, b] = r.events.at(-1)!.stats.goals,
     result = r.home ? b - a : a - b
-  if(arena&&reward){
-   const rival=arenaPlayerTeam(r.away,g.club.name)
-   return <Modal><Trophy className="gold"/><h2>{reward.won?'挑战成功':'挑战失利'} · #{g.arena.rank}</h2>
-  <h3>{g.club.name} {a} : {b} {rival.name}</h3>
-  {reward.swapped?<p className="green">与 {rival.name} 互换排名：#{reward.prevRank} → #{g.arena.rank}</p>:reward.won&&g.arena.rank===1?<p className="gold">卫冕切磋获胜 · 稳居榜首 #1</p>:null}
-  {arena.penalties&&<p>点球决胜 · {arena.penalties.rounds} 轮 · {arena.penalties.score.join(' : ')}</p>}
-  <p>共获得 {reward.coins} 币 · {reward.gems} 钻</p>
-  {reward.bonus.gems>0&&<p className="gold">含首次突破 +{reward.bonus.coins} 币 · +{reward.bonus.gems} 钻</p>}
-  <button className="primary" onClick={()=>exit(3)}>返回排名赛</button></Modal>
+  if (arena && reward) {
+    const rival = arenaPlayerTeam(r.away, g.club.name)
+    return (
+      <Modal>
+        <Trophy className="gold" />
+        <h2>
+          {reward.won ? '挑战成功' : '挑战失利'} · #{g.arena.rank}
+        </h2>
+        <h3>
+          {g.club.name} {a} : {b} {rival.name}
+        </h3>
+        {reward.swapped ? (
+          <p className="green">
+            与 {rival.name} 互换排名：#{reward.prevRank} → #{g.arena.rank}
+          </p>
+        ) : reward.won && g.arena.rank === 1 ? (
+          <p className="gold">卫冕切磋获胜 · 稳居榜首 #1</p>
+        ) : null}
+        {arena.penalties && (
+          <p>
+            点球决胜 · {arena.penalties.rounds} 轮 · {arena.penalties.score.join(' : ')}
+          </p>
+        )}
+        <p>
+          共获得 {reward.coins} 币 · {reward.gems} 钻
+        </p>
+        {reward.bonus.gems > 0 && (
+          <p className="gold">
+            含首次突破 +{reward.bonus.coins} 币 · +{reward.bonus.gems} 钻
+          </p>
+        )}
+        <button className="primary" onClick={() => exit(3)}>
+          返回排名赛
+        </button>
+      </Modal>
+    )
   }
- return (
+  return (
     <Modal>
       <Trophy size={44} className="gold mx-auto" />
       <h2>
@@ -216,19 +383,25 @@ export function Summary({
         </>
       )}
       {!byeEnd && (
-        <><div className="spread">{r.events.at(-1)!.ratings.map(p=><span key={p.name}>{p.name} {p.score.toFixed(1)}</span>)}</div><details className="finalEvents">
-          <summary>全场解说 · {r.events.length} 条</summary>
-          {r.events.map((e) => (
-            <p key={e.virtualTimeMs}>
-              {e.minute}′ {e.text}
-            </p>
-          ))}
-        </details></>
+        <>
+          <div className="spread">
+            {r.events.at(-1)!.ratings.map((p) => (
+              <span key={p.name}>
+                {p.name} {p.score.toFixed(1)}
+              </span>
+            ))}
+          </div>
+          <details className="finalEvents">
+            <summary>全场解说 · {r.events.length} 条</summary>
+            {r.events.map((e) => (
+              <p key={e.virtualTimeMs}>
+                {e.minute}′ {e.text}
+              </p>
+            ))}
+          </details>
+        </>
       )}
-      <button
-        className={season ? 'secondary' : 'primary'}
-        onClick={() => exit(2)}
-      >
+      <button className={season ? 'secondary' : 'primary'} onClick={() => exit(2)}>
         返回联赛
       </button>
       {!history && !season && (

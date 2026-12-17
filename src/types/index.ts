@@ -84,13 +84,23 @@ export interface Stats {
 export type Kind =
   'start' | 'half' | 'end' | 'goal' | 'save' | 'corner' | 'yellow' | 'skill' | 'attack'
 export type GoalTemplate = 'wing_cross' | 'through_one_on_one' | 'arc_long_shot' | 'corner_header' | 'counter_one_two' | 'cut_inside_curler'
+export type HighlightOutcome = 'goal' | 'save' | 'post' | 'miss'
 export interface GoalClip {
   template: GoalTemplate
   scorer: {name:string; number:number}
   assist: {name:string; number:number}
 }
+export interface HighlightClip {
+  outcome: HighlightOutcome
+  attackSide: 0 | 1
+  template: GoalTemplate
+  shooter: { name: string; number: number }
+  assist: { name: string; number: number }
+  keeper?: { name: string; number: number } | undefined
+}
 export interface MatchEvent {
   goal?: GoalClip | undefined
+  highlight?: HighlightClip | undefined
   minute: number
   virtualTimeMs: number
   kind: Kind

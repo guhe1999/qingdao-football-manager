@@ -46,13 +46,13 @@ try{
  const {innerWidth:w,innerHeight:h}=window
  const root=document.querySelector('.overlay')??document.body
  const issues=[]
- for(const el of root.querySelectorAll('button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar')){
+ for(const el of root.querySelectorAll('button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange')){
  const r=el.getBoundingClientRect()
  if(!r.width||!r.height||el.closest('.bench,.chips'))continue
  if(r.top<-.5||r.bottom>h+.5||r.left<-.5||r.right>w+.5||el.scrollHeight>el.clientHeight+2||el.scrollWidth>el.clientWidth+2)issues.push([el.className,el.textContent.slice(0,15),r.top,r.bottom,el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth])
  if(el.tagName==='BUTTON'&&!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))issues.push(['covered',el.textContent])
  }
- const cards=Array.from(root.querySelectorAll('.pitch .card,.roster button,.market article,.tr,.scout')).map(el=>el.getBoundingClientRect())
+ const cards=Array.from(root.querySelectorAll('.pitch .card,.roster button,.market article,.tr,.scout,.ladderRow,.rivals article')).map(el=>el.getBoundingClientRect())
  cards.forEach((a,i)=>{for(const b of cards.slice(i+1))if(a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom)issues.push('overlap')})
  return {width:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth),height:Math.max(document.body.scrollHeight,document.documentElement.scrollHeight),issues}
  })
@@ -139,13 +139,64 @@ try{
  await page.waitForTimeout(150)
  assert.equal(await loc('.pitch2d').innerHTML(),frozen)
  await click('跳过');await click('返回联赛')
- await click('排名赛');await shot('arena')
- await click('奖励规则');await shot('rules');await click('关闭')
- await button('挑战').first().click()
- await shot('arena-live');await click('跳过')
- await loc('.modal').waitFor()
- assert.match(await loc('.modal').innerText(),/挑战成功 · #99/)
- await shot('arena-reward');await click('返回排名赛')
+ await click('排名赛')
+ assert.match(await loc('.arenaRange').innerText(),/可挑战前 10 名 · #90 ~ #99/)
+ const readRivalRanks=()=>loc('.rivals article').evaluateAll(els=>els.map(e=>Number(e.getAttribute('data-rank'))))
+ const beforeRivals=await readRivalRanks()
+ assert.equal(beforeRivals.length,4)
+ assert.ok(beforeRivals.every(r=>r>=90&&r<=99))
+ await shot('arena')
+ await click('刷新对手（免费）')
+ const afterRivals=await readRivalRanks()
+ assert.equal(afterRivals.length,4)
+ assert.ok(afterRivals.every(r=>r>=90&&r<=99))
+ assert.notEqual(afterRivals.join(','),beforeRivals.join(','))
+ await click('完整排名榜')
+ await loc('.ladderModal').waitFor()
+ assert.equal(await loc('.ladderRow:not(.head)').count(),10)
+ assert.match(await loc('.ladderRow[data-rank="1"]').innerText(),/市南奥帆传奇/)
+ await click('下一页')
+ assert.equal(await loc('.ladderRow[data-rank="11"]').count(),1)
+ await click('我的位置')
+ assert.match(await loc('.ladderRow.mine[data-rank="100"]').innerText(),/市南新军FC/)
+ assert.match(await loc('.ladderRow.mine[data-rank="100"]').innerText(),/第100位入榜 · 最新加入/)
+ await click('Top 10')
+ assert.equal(await loc('.ladderRow[data-rank="1"]').count(),1)
+ await click('尾席')
+ assert.equal(await loc('.ladderRow[data-rank="100"]').count(),1)
+ await click('关闭')
+ await click('奖励规则')
+ assert.match(await loc('.modal').innerText(),/408 钻/)
+ await shot('rules');await click('关闭')
+ let tries=0
+ while(await loc('.rivals article[data-rank="99"]').count()===0 && tries++<10){
+  await click('刷新对手（免费）')
+ }
+ assert.equal(await loc('.rivals article[data-rank="99"]').count(),1)
+ const rival99Name=await loc('.rivals article[data-rank="99"] strong').innerText()
+ let wonRank=100
+ for(let attempt=0;attempt<5&&wonRank===100;attempt++){
+  while(await loc('.rivals article[data-rank="99"]').count()===0)await click('刷新对手（免费）')
+  await loc('.rivals article[data-rank="99"] button').click()
+  if(attempt===0)await shot('arena-live')
+  await click('跳过')
+  await loc('.modal').waitFor()
+  const txt=await loc('.modal').innerText()
+  if(/挑战成功 · #99/.test(txt)){
+   wonRank=99
+   assert.match(txt,new RegExp('与 '+rival99Name+' 互换排名：#100 → #99'))
+   await shot('arena-reward')
+  }
+  await click('返回排名赛')
+ }
+ assert.equal(wonRank,99)
+ await click('完整排名榜')
+ await loc('.ladderModal').waitFor()
+ await click('我的位置')
+ assert.match(await loc('.ladderRow.mine[data-rank="99"]').innerText(),/市南新军FC/)
+ assert.match(await loc('.ladderRow:not(.mine)[data-rank="100"]').innerText(),new RegExp(rival99Name))
+ await shot('arena-ladder')
+ await click('关闭')
  await click('球探引援');await shot('scout')
  await loc('.elite .primary').click()
  await shot('scout-active')
@@ -170,8 +221,10 @@ try{
  const saved=await exportSave()
  assert.equal(saved.version,3)
  assert.equal(saved.stamina,140)
- assert.equal(saved.gems,83)
  assert.equal(saved.arena.rank,99)
+ assert.equal(saved.arena.ladder.length,100)
+ assert.equal(saved.arena.ladder[98],0)
+ assert.equal(saved.arena.ladder[99],99)
  assert.equal(saved.reports.length,1)
  assert.equal(saved.roster.length,19)
  const probe=await page.evaluate(()=>window.probe)

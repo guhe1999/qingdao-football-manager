@@ -89,11 +89,40 @@ nav .lucide{width:23px;height:23px}
 .compare i{position:absolute;right:50%;height:100%;background:var(--mint)}.compare i+i{left:50%;background:#ff797c}
 .lines>div{padding:5px}
 .arena{grid-template-rows:auto auto minmax(0,1fr) auto}
-.rank{padding:16px;background:radial-gradient(ellipse at 5% 100%,#14655199,transparent 70%),#13263c}
-.rank h1{color:var(--gold);font-size:38px}.rank p{text-align:right}.rank .lucide-trophy{color:var(--gold)}
-.rivals{display:grid;gap:var(--gap);grid-template-rows:repeat(4,1fr)}
-.rivals article{display:grid;align-items:center;grid-template-columns:36px 36px 1fr auto;gap:9px;padding:0 12px}
-.rivals b{color:var(--gold)}.rivals .primary{min-width:70px}
+.rank{padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:radial-gradient(ellipse at 5% 100%,#14655199,transparent 70%),#13263c}
+.rankTop{gap:6px}.rank h2{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:17px}
+.rankActions{display:flex;align-items:center;gap:5px;flex:none}
+.rankActions .ghost{min-height:28px;padding:0 9px;font-size:12px;gap:4px;white-space:nowrap}
+.rankActions .lucide{width:14px;height:14px}
+.rank h1{color:var(--gold);font-size:36px;line-height:1}.rank p{text-align:right;line-height:1.3}.rank .lucide-trophy{color:var(--gold)}
+.arenaRange{font-size:12px;color:#8ff2d5;background:#092030a6;border:1px solid #2c6d71;border-radius:8px;padding:3px 9px;text-align:center}
+.rivals{display:grid;gap:var(--gap);grid-template-rows:repeat(4,minmax(0,1fr))}
+.rivals article{display:grid;align-items:center;grid-template-columns:38px 32px minmax(0,1fr) auto;gap:8px;padding:0 11px}
+.rivals b{color:var(--gold);font-variant-numeric:tabular-nums}.rivals .primary{min-width:64px}
+.rivalInfo{min-width:0;display:flex;flex-direction:column;gap:2px}
+.rivalHead{display:flex;align-items:center;gap:6px;min-width:0}
+.rivalHead strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.joinTag{flex:none;font-size:11px;color:#9fd3e8;background:#0a1c2e;border:1px solid #2b4963;border-radius:10px;padding:1px 6px;white-space:nowrap}
+.rivalInfo p{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modal.ladderModal{width:min(100%,540px);padding:14px 16px;gap:8px;text-align:left}
+.ladderHead{text-align:center;padding:0 24px}.ladderHead p{font-size:12px;margin-top:2px}
+.ladderNav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ladderNav .ghost{min-height:30px;padding:0 8px;font-size:12px;border-radius:10px}
+.ladderNav .pickedChip{background:#12b38d2e;border-color:var(--mint);color:#fff}
+.ladderTable{display:grid;border:1px solid var(--edge);border-radius:10px;background:#0b1829cc;overflow:hidden}
+.ladderRow{display:grid;grid-template-columns:42px 22px minmax(0,1fr) 48px;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid #283d5488}
+.ladderRow:last-child{border-bottom:0}
+.ladderRow.head{font-size:11px;color:#8fa6bd;background:#102237;padding:4px 8px;height:24px}
+.ladderRow.head span:last-child,.ladderOvr{text-align:right;font-variant-numeric:tabular-nums}
+.ladderRow b:first-child{font-variant-numeric:tabular-nums;font-size:13px}
+.ladderRow .crest{width:19px}
+.ladderRow.mine{box-shadow:inset 3px 0 var(--mint);background:linear-gradient(90deg,#15c29938,#15c29912)}
+.ladderClub{min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.ladderName{display:flex;align-items:center;gap:5px;min-width:0}
+.ladderName strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ladderClub small{font-size:11px;color:#93aec8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meTag{flex:none;font-size:10px;font-weight:bold;color:#06231c;background:var(--mint);border-radius:4px;padding:0 4px;line-height:15px}
+.ladderOvr{color:#e6f2ff;font-size:13px}
 .scouts{grid-template-rows:auto repeat(3,minmax(0,1fr))}
 .scout{padding:0 16px;display:flex;flex-direction:column;justify-content:space-evenly;--tone:#68efba;background:radial-gradient(circle at 90% -25%,#17b5972e,transparent 60%),#16263b}
 .scout.elite{--tone:#a4cdff;background:radial-gradient(circle at 80% 20%,#347edd38,transparent 70%),#182940}
@@ -175,9 +204,32 @@ nav .lucide{width:23px;height:23px}
  .market .primary,.scout .actions button{padding:0 5px;font-size:13px}
  .market .portrait,.roster .portrait{width:38px}
  .roster button,.playerHero{gap:5px}
+ .rank{padding:9px 11px;gap:4px}
+ .rank h2{font-size:14px;gap:4px}.rank h2 .lucide{width:15px;height:15px}
+ .rankActions{gap:4px}.rankActions .ghost{min-height:26px;padding:0 6px;font-size:11px;gap:3px}
+ .rankActions .lucide{width:13px;height:13px}
+ .rank h1{font-size:32px}.rank p{font-size:12px}
+ .arenaRange{font-size:11px;padding:2px 7px}
+ .rivals article{grid-template-columns:34px 28px minmax(0,1fr) auto;gap:6px;padding:0 9px}
+ .rivals .crest{width:28px}.rivals .primary{min-width:58px;padding:0 8px;font-size:13px}
+ .rivalHead strong{font-size:13px}.joinTag{font-size:10px;padding:0 5px}.rivalInfo p{font-size:11px}
+ .modal.ladderModal{padding:10px 11px;gap:6px}
+ .ladderRow{grid-template-columns:38px 20px minmax(0,1fr) 42px;gap:5px;padding:3px 7px}
+ .ladderRow .crest{width:18px}
+ .ladderName strong{font-size:12px}.ladderClub small{font-size:10px}
+ .ladderOvr,.ladderRow b:first-child{font-size:12px}
 }
 @media(max-height:720px){
  :root{--gap:7px;--button:33px}
+ .overlay{padding:8px}
+ .modal{padding:12px 14px;gap:7px}
+ .modal.ladderModal{padding:9px 10px;gap:5px}
+ .ladderHead h2{font-size:16px}.ladderHead p{font-size:11px;margin-top:1px}
+ .ladderNav .ghost{min-height:26px;font-size:11px}
+ .ladderRow{padding:2.5px 6px}
+ .ladderRow.head{height:21px;padding:2px 6px}
+ .ladderModal .pager button{height:26px}
+ .rank{padding:8px 10px;gap:3px}.rank h1{font-size:28px}
  .boardTools>div button,.outlineGold{height:29px;min-height:29px}
  .board{gap:4px;grid-template-rows:auto minmax(0,1fr) 27px 67px}
  .pitch{gap:3px;padding:4px}

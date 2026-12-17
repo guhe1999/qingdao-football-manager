@@ -1,11 +1,11 @@
 import type {SaveGame} from '../types'
-import {allowance} from './arena'
+import {allowance,createLadder} from './arena'
 
 const counts=(n:number)=>({community:n,elite:n,legend:n})
 const scoutQuota=()=>({quotaLeft:counts(10),buysToday:counts(0)})
 export function initialDaily(gems=100){
  return {gems,stamina:100,staminaBuysToday:0,lastNoonKey:'',clockFloorMs:0,dailyNotice:null,
- arena:{rank:100,bestRank:100,triesLeft:5,buysToday:0,rivalSeed:0},
+ arena:{rank:100,bestRank:100,triesLeft:5,buysToday:0,rivalSeed:0,ladder:createLadder(100)},
  scout:{...scoutQuota(),tasks:{community:null,elite:null,legend:null}}}
 }
 export function syncDailyReset(g:SaveGame,nowMs:number,noonKey:string):SaveGame{

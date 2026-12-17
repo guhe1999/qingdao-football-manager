@@ -4,11 +4,12 @@ import {newGame,preview,settle,settleBye,advance,maxRounds,isPlayerBye} from '..
 import {simulate,duration} from '../src/engine/matchSimulator'
 import * as replay from '../src/engine/goalReplay'
 import {team} from '../src/engine/rating'
-import {arenaOpponent,arenaReward,challenge,settleArena,shuffleRivals,allowance,buyTries,rivals,firstBreak,shootout} from '../src/engine/arena'
+import {arenaEntryAt,arenaJoinedLabel,arenaOpponent,arenaPlayerTeam,arenaReward,challenge,createLadder,eligibleRanks,isValidLadder,leaderboardEntries,settleArena,shuffleRivals,allowance,buyTries,rivals,firstBreak,shootout} from '../src/engine/arena'
 import {accelerateScout,claimScout,dispatchScout,speedPrice,sign,buyQuota,remaining} from '../src/engine/scoutEngine'
 import {syncDailyReset,buyStamina} from '../src/engine/dailyEngine'
 import {getLocalNoonKey} from '../src/state/clock'
 import {migrate} from '../src/state/persistence/migrations'
+import {localLeaderboardGateway} from '../src/state/persistence/repository'
 import type {SaveGame} from '../src/types'
 const g=newGame({name:'海鸥',district:'市南',colors:['#ff0000','#ffffff']},0)
 const rich={...g,coins:500000,milestones:[true,false,false,false,false]}
@@ -74,26 +75,99 @@ describe('本地正午与精力',()=>{
  })
 })
 describe('百强榜',()=>{
- it('全部席位可生成四名不同对手，换批、费用与上下界',()=>{
- for(let rank=1;rank<=100;rank++){
- const list=rivals({...g.arena,rank})
- expect(new Set(list).size).toBe(4)
- expect(list.every(i=>i>=1&&i<=100&&i!==rank)).toBe(true)
+ it('独立 100 名玩家名称 100% 唯一，玩家入榜排最后一位 #100，OVR 平滑递升',async()=>{
+ const entries=leaderboardEntries(g)
+ expect(entries).toHaveLength(100)
+ expect(new Set(entries.map(e=>e.id)).size).toBe(100)
+ expect(new Set(entries.map(e=>e.name)).size).toBe(100)
+ expect(g.arena.rank).toBe(100)
+ expect(g.arena.ladder).toEqual(createLadder(100))
+ expect(g.arena.ladder[99]).toBe(0)
+ expect(entries[99]).toMatchObject({id:0,rank:100,joinedOrder:100,isPlayer:true,name:g.club.name})
+ expect(arenaJoinedLabel(entries[99]!.joinedOrder,entries[99]!.isPlayer)).toBe('第100位入榜 · 最新加入')
+ expect(arenaJoinedLabel(entries[0]!.joinedOrder,entries[0]!.isPlayer)).toBe('第1位入榜')
+ expect(arenaPlayerTeam(99).ovr).toBe(370)
+ expect(arenaPlayerTeam(1).ovr).toBe(1950)
+ for(let id=1;id<99;id++)expect(arenaPlayerTeam(id).ovr).toBeGreaterThanOrEqual(arenaPlayerTeam(id+1).ovr)
+ for(const e of entries)expect(e.colors[0]).not.toBe(e.colors[1])
+ const gw=localLeaderboardGateway(()=>g)
+ const fetched=await gw.fetch(g.season)
+ expect(fetched).toEqual(entries)
+ })
+ it('挑战池严格为 [max(1, rank-10), rank-1]，刷新不越界且换组合，#1 卫冕与 #2~#5 边界精确',()=>{
+ expect(eligibleRanks(100)).toEqual([90,91,92,93,94,95,96,97,98,99])
+ expect(eligibleRanks(6)).toEqual([1,2,3,4,5])
+ expect(eligibleRanks(3)).toEqual([1,2])
+ expect(eligibleRanks(2)).toEqual([1])
+ expect(eligibleRanks(1)).toEqual([])
+ expect(rivals({...g.arena,rank:1})).toEqual([2,3,4,5])
+ expect(rivals({...g.arena,rank:2})).toEqual([1])
+ expect(rivals({...g.arena,rank:3})).toEqual([2,1])
+ expect(rivals({...g.arena,rank:4})).toEqual([3,2,1])
+ expect(rivals({...g.arena,rank:5})).toEqual([4,3,2,1])
+ for(let rank=6;rank<=100;rank++){
+  const pool=new Set(eligibleRanks(rank))
+  const list=rivals({...g.arena,rank})
+  expect(list).toHaveLength(4)
+  expect(new Set(list).size).toBe(4)
+  expect(list.every(r=>pool.has(r))).toBe(true)
  }
- expect(arenaOpponent(99,0).ovr).toBe(370)
- expect(arenaOpponent(1,0).ovr).toBe(1950)
- expect(shuffleRivals(g).arena.rivalSeed).not.toBe(g.arena.rivalSeed)
+ let cur=g
+ for(let i=0;i<15;i++){
+  const prev=rivals(cur.arena)
+  cur=shuffleRivals(cur)
+  const next=rivals(cur.arena)
+  expect(next.every(r=>r>=90&&r<=99)).toBe(true)
+  expect(next.join(',')).not.toBe(prev.join(','))
+ }
+ expect(challenge(g,89)).toBeNull()
  let s=g
  for(let i=0;i<4;i++)s=buyTries(s)
  expect(s).toMatchObject({gems:40,arena:{buysToday:3,triesLeft:14}})
- expect(challenge({...g,arena:{...g.arena,triesLeft:0}},99)).toBeNull()
+ expect(challenge({...g,arena:{...g.arena,triesLeft:0}},rivals(g.arena)[0]!)).toBeNull()
+ })
+ it('战胜 #95 后玩家升 #95 且原 #95 对手真实掉到 #100，#1 卫冕切磋不降名次',()=>{
+ let ready=g
+ while(!rivals(ready.arena).includes(95))ready=shuffleRivals(ready)
+ const strongRoster=ready.roster.map(p=>({...p,base:140,level:30,stars:5}))
+ const orig95=arenaEntryAt(ready,95)
+ expect(orig95.id).toBe(95)
+ let wonState:SaveGame|null=null
+ for(let seed=0;seed<50;seed++){
+  const candidate={...ready,seed,roster:strongRoster}
+  const rep=challenge(candidate,95)!
+  const rew=arenaReward(candidate,rep)
+  if(rew.won){
+   expect(rew.swapped).toBe(true)
+   wonState=settleArena(candidate,rep)
+   break
+  }
+ }
+ expect(wonState).not.toBeNull()
+ expect(wonState!.arena.rank).toBe(95)
+ expect(wonState!.arena.bestRank).toBe(95)
+ expect(wonState!.arena.ladder[94]).toBe(0)
+ expect(wonState!.arena.ladder[99]).toBe(95)
+ expect(isValidLadder(wonState!.arena.ladder,95)).toBe(true)
+ expect(arenaEntryAt(wonState!,95)).toMatchObject({id:0,rank:95,isPlayer:true,name:g.club.name})
+ expect(arenaEntryAt(wonState!,100)).toMatchObject({id:95,rank:100,isPlayer:false,name:orig95.name,ovr:orig95.ovr})
+ expect(migrate(JSON.parse(JSON.stringify(wonState)))).toEqual(wonState)
+ // #1 defense: win or lose against #2 keeps rank #1 and ladder unchanged
+ const champ:SaveGame={...g,arena:{...g.arena,rank:1,bestRank:1,ladder:createLadder(1)}}
+ const champRep=challenge(champ,2)!
+ expect(champRep).not.toBeNull()
+ const afterChamp=settleArena(champ,champRep)
+ expect(afterChamp.arena.rank).toBe(1)
+ expect(afterChamp.arena.ladder).toEqual(champ.arena.ladder)
  })
  it('无主场加成、平局点球决胜与突然死亡可复现，结算不写联赛战报',()=>{
+ let ready=g
+ while(!rivals(ready.arena).includes(99))ready=shuffleRivals(ready)
  const outcomes=new Set()
  let extra=false
  for(let seed=0;seed<160;seed++){
- const s={...g,seed},r=challenge(s,99)!
- expect(r.events).toEqual(simulate(team(s,0),arenaOpponent(99,seed),seed,true))
+ const s={...ready,seed},r=challenge(s,99)!
+ expect(r.events).toEqual(simulate(team(s,0),arenaOpponent(s,99),seed,true))
  if(!r.penalties)continue
  expect(r.penalties).toEqual(shootout(seed))
  expect(r.penalties.score[0]).not.toBe(r.penalties.score[1])
@@ -102,6 +176,8 @@ describe('百强榜',()=>{
  outcomes.add(reward.won)
  expect(next.arena.rank).toBe(reward.won?99:100)
  expect(next.arena.bestRank).toBe(next.arena.rank)
+ expect(next.arena.ladder[reward.won?98:99]).toBe(0)
+ expect(next.arena.ladder[reward.won?99:98]).toBe(99)
  expect(next.gems).toBe(reward.won?107:100)
  expect(next.coins).toBe(reward.won?3750:3300)
  expect(next.arena.triesLeft).toBe(4)
@@ -190,10 +266,38 @@ describe('v2 → v3',()=>{
  expect(migrate(next)).toEqual(next)
  expect(advance(next).divisions[3]).toContain(0)
  })
- it('拒绝非法队伍、重复赛果、伪造任务、排位和无效日期',()=>{
+ it('兼容缺少 ladder 的旧 V3 存档与 v1 → v2 → v3 完整迁移',()=>{
+ const legacyV3=JSON.parse(JSON.stringify({...g,arena:{...g.arena,rank:95,bestRank:92}}))
+ delete legacyV3.arena.ladder
+ const healed=migrate(legacyV3)
+ expect(healed.arena.rank).toBe(95)
+ expect(healed.arena.bestRank).toBe(92)
+ expect(healed.arena.ladder).toEqual(createLadder(95))
+ expect(healed.arena.ladder[94]).toBe(0)
+ expect(isValidLadder(healed.arena.ladder,95)).toBe(true)
+ const v1={
+  version:1,seed:g.seed,season:1,round:1,club:g.club,
+  divisions:[[0,1,2,3,4,5,6,7],[8,9,10,11,12,13,14,15],[16,17,18,19,20,21,22,23]],
+  results:[],reports:[],roster:g.roster,formation:g.formation,style:g.style,
+  coins:g.coins,badges:g.badges,free:g.free,market:g.market,refreshes:g.refreshes,
+  pity:g.pity,captain:g.captain,milestones:[false,false,false],award:null,
+ }
+ const fromV1=migrate(v1)
+ expect(fromV1.version).toBe(3)
+ expect(fromV1.arena.rank).toBe(100)
+ expect(fromV1.arena.ladder).toEqual(createLadder(100))
+ expect(fromV1.arena.ladder[99]).toBe(0)
+ })
+ it('拒绝非法队伍、重复赛果、伪造任务、非法 ladder、排位和无效日期',()=>{
  const s=dispatchScout(settle(g,preview(g)),'elite',1,1000)
+ const dupLadder=[...s.arena.ladder];dupLadder[0]=dupLadder[1]!
+ const mismatchLadder=createLadder(95)
  for(const patch of [
  {lastNoonKey:'2026-02-30'},{stamina:151},{arena:{...s.arena,rank:0}},
+ {arena:{...s.arena,ladder:s.arena.ladder.slice(0,99)}},
+ {arena:{...s.arena,ladder:dupLadder}},
+ {arena:{...s.arena,ladder:mismatchLadder}},
+ {arena:{...s.arena,ladder:null}},
  {divisions:[...s.divisions.slice(0,4),s.divisions[3]]},
  {results:[...s.results,s.results[0]]},
  {scout:{...s.scout,tasks:{...s.scout.tasks,elite:{...s.scout.tasks.elite,durationMs:1}}}}

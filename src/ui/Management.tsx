@@ -9,10 +9,22 @@ import {asking,drawCost,refresh,refreshCost,sign,softChance,accelerateScout,clai
 import {commit} from '../state/gameStore'
 import {nowMs} from '../state/clock'
 import {Portrait,tint} from './Art'
-export function Modal({ children, close }: { children: ReactNode; close?: () => void }) {
+export function Modal({
+  children,
+  close,
+  className = '',
+}: {
+  children: ReactNode
+  close?: () => void
+  className?: string
+}) {
   return (
     <div className="overlay">
-      <div role="dialog" aria-modal="true" className="panel modal">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={'panel modal' + (className ? ' ' + className : '')}
+      >
         {close && (
           <button className="icon close" aria-label="关闭" onClick={close}>
             <X />

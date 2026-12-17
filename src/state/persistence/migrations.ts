@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { upperDivisions, milestoneGems, goalTemplates, captains, districts, formations, grades, roles, styles, venues } from '../../data'
 import {initialDaily} from '../../engine/dailyEngine'
+import {createLadder,isValidLadder} from '../../engine/arena'
 import {simulate} from '../../engine/matchSimulator'
 import {nextSeed} from '../../engine/rng'
 import {team} from '../../engine/rating'
@@ -311,12 +312,12 @@ export const schemaV3=z.object({
  award:schemaV2.shape.award.unwrap().extend({gems:int}).nullable(),
  gems:int,stamina:int.max(150),staminaBuysToday:int,
  lastNoonKey:z.union([z.literal(''),z.iso.date()]),clockFloorMs:int,
- arena:z.object({rank,bestRank:rank,triesLeft:int.max(14),buysToday:int.max(3),rivalSeed:int.max(4294967295)}),
+ arena:z.object({rank,bestRank:rank,triesLeft:int.max(14),buysToday:int.max(3),rivalSeed:int.max(4294967295),ladder:z.array(int.max(99)).length(100).optional()}).transform(a=>({...a,ladder:a.ladder??createLadder(a.rank)})),
  scout:z.object({tasks:z.object({community:task,elite:task,legend:task}),quotaLeft:counts,buysToday:counts}),
  dailyNotice:z.object({coins:int,gems:int}).nullable()
 }).refine(validSchedule).refine(g=>{
  const {arena,scout}=g
- if(arena.bestRank>arena.rank||arena.triesLeft>5+3*arena.buysToday)return false
+ if(arena.bestRank>arena.rank||arena.triesLeft>5+3*arena.buysToday||!isValidLadder(arena.ladder,arena.rank))return false
  return (['community','elite','legend'] as const).every(pool=>{
   const t=scout.tasks[pool]
   if(scout.quotaLeft[pool]>(scout.buysToday[pool]?5:10))return false

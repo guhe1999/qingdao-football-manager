@@ -113,6 +113,17 @@ export interface ScoutTask {
   debut: boolean
 }
 export interface Reward {coins:number; gems:number}
+export interface LeaderboardEntry {
+  id: number
+  name: string
+  district: string
+  colors: [string, string]
+  rank: number
+  ovr: number
+  style: Style
+  joinedOrder: number
+  isPlayer: boolean
+}
 export interface SaveGameV3 extends SaveGameBase {
   version:3
   award:(Award & {gems:number}) | null
@@ -121,7 +132,7 @@ export interface SaveGameV3 extends SaveGameBase {
   staminaBuysToday:number
   lastNoonKey:string
   clockFloorMs:number
-  arena:{rank:number; bestRank:number; triesLeft:number; buysToday:number; rivalSeed:number}
+  arena:{rank:number; bestRank:number; triesLeft:number; buysToday:number; rivalSeed:number; ladder:number[]}
   scout:{
     tasks:Record<Pool,ScoutTask|null>
     quotaLeft:Record<Pool,number>

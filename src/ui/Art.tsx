@@ -4,10 +4,16 @@ import type { Club, Player } from '../types'
 import { colors, positions } from '../data'
 import { ovr } from '../engine/rating'
 export const tint = (color: string) => ({ '--accent': color }) as CSSProperties
-export function Crest({ club, brand = false }: { club?: Club; brand?: boolean }) {
+export function Crest({
+  club,
+  brand = false,
+}: {
+  club?: Pick<Club, 'name' | 'district' | 'colors'> & { stadium?: string; id?: number }
+  brand?: boolean
+}) {
   const id = useId()
   const [a, b] = club?.colors ?? ['#162338', '#e8b75e']
-  const motif = club && 'id' in club ? Number(club.id) % 3 : 0
+  const motif = club && typeof club.id === 'number' ? club.id % 3 : 0
   return (
     <svg aria-hidden="true" viewBox="0 0 68 78" className="crest">
       <defs>

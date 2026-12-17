@@ -8,7 +8,7 @@ import {counter,team} from '../engine/rating'
 import {duration} from '../engine/matchSimulator'
 import {replayLength} from '../engine/goalReplay'
 import {advance,leagueOf,maxRounds} from '../engine/leagueScheduler'
-import type {ArenaReport,arenaReward} from '../engine/arena'
+import {arenaPlayerTeam,type ArenaReport,type arenaReward} from '../engine/arena'
 import {commit} from '../state/gameStore'
 import {ReplayController,visible} from '../state/replayController'
 import {Crest} from './Art'
@@ -52,8 +52,9 @@ export function Live({
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [clock, finish])
-  const home = team(g, r.home),
-    away = team(g, r.away)
+  const matchTeam = (id: number) => (r.league < 0 && id !== 0 ? arenaPlayerTeam(id) : team(g, id))
+  const home = matchTeam(r.home),
+    away = matchTeam(r.away)
   const feed = visible(r.events, time),
     last = feed.at(-1)!,
     stats = last.stats
@@ -112,12 +113,16 @@ export function Summary({
     byeEnd = season && award?.match === 0 && award?.ticket === 0
   const [a, b] = r.events.at(-1)!.stats.goals,
     result = r.home ? b - a : a - b
-  if(arena&&reward)return <Modal><Trophy className="gold"/><h2>{reward.won?'挑战成功':'挑战失利'} · #{g.arena.rank}</h2>
- <h3>{g.club.name} {a} : {b} {team(g,r.away).name}</h3>
- {arena.penalties&&<p>点球决胜 · {arena.penalties.rounds} 轮 · {arena.penalties.score.join(' : ')}</p>}
- <p>共获得 {reward.coins} 币 · {reward.gems} 钻</p>
- {reward.bonus.gems>0&&<p className="gold">含首次突破 +{reward.bonus.coins} 币 · +{reward.bonus.gems} 钻</p>}
- <button className="primary" onClick={()=>exit(3)}>返回排名赛</button></Modal>
+  if(arena&&reward){
+   const rival=arenaPlayerTeam(r.away)
+   return <Modal><Trophy className="gold"/><h2>{reward.won?'挑战成功':'挑战失利'} · #{g.arena.rank}</h2>
+  <h3>{g.club.name} {a} : {b} {rival.name}</h3>
+  {reward.swapped?<p className="green">与 {rival.name} 互换排名：#{reward.prevRank} → #{g.arena.rank}</p>:reward.won&&g.arena.rank===1?<p className="gold">卫冕切磋获胜 · 稳居榜首 #1</p>:null}
+  {arena.penalties&&<p>点球决胜 · {arena.penalties.rounds} 轮 · {arena.penalties.score.join(' : ')}</p>}
+  <p>共获得 {reward.coins} 币 · {reward.gems} 钻</p>
+  {reward.bonus.gems>0&&<p className="gold">含首次突破 +{reward.bonus.coins} 币 · +{reward.bonus.gems} 钻</p>}
+  <button className="primary" onClick={()=>exit(3)}>返回排名赛</button></Modal>
+  }
  return (
     <Modal>
       <Trophy size={44} className="gold mx-auto" />

@@ -3,11 +3,15 @@ import 'fake-indexeddb/auto'
 import { captains, districts, formations, grades, styles } from '../src/data'
 import {
   advance,
+  byeOf,
   fixtures,
+  isPlayerBye,
   leagueOf,
+  maxRounds,
   newGame,
   preview,
   settle,
+  settleBye,
   table,
 } from '../src/engine/leagueScheduler'
 import { best, counter, effective, fit, rows, team } from '../src/engine/rating'
@@ -17,7 +21,7 @@ import { train, value } from '../src/engine/progression'
 import { ReplayController, visible } from '../src/state/replayController'
 import { migrate } from '../src/state/persistence/migrations'
 import { repository } from '../src/state/persistence/indexedDbRepo'
-import type { SaveGameV1, Pair } from '../src/types'
+import type { SaveGame, Pair } from '../src/types'
 function start(district = '市南') {
   return newGame({ district, name: '海鸥', colors: ['#00f0fe', '#fef0af'] }, 749)
 }
@@ -172,9 +176,14 @@ describe('球探、市场和成长', () => {
     expect(train(a, 11, 'release').coins - a.coins).toBe(value(p) + p.spent * 0.8)
   })
 })
-function season(initial: SaveGameV1, win: boolean) {
+function season(initial: SaveGame, win: boolean) {
   let s = initial
-  for (let i = 0; i < 14; i++) {
+  const total = maxRounds(s)
+  for (let i = 0; i < total; i++) {
+    if (isPlayerBye(s)) {
+      s = settleBye(s)
+      continue
+    }
     const r = preview(s)
     const goals: Pair = (r.home === 0) === win ? [5, 0] : [0, 5]
     r.events.at(-1)!.stats.goals = goals
@@ -183,10 +192,16 @@ function season(initial: SaveGameV1, win: boolean) {
   return s
 }
 describe('联赛与存档', () => {
-  it('双循环、每轮 12 场、结算幂等', () => {
-    const games = Array.from({ length: 14 }, (_, i) => fixtures(g.divisions[0]!, i + 1))
-    games.forEach((round) => expect(new Set(round.flatMap((f) => [f.home, f.away])).size).toBe(8))
-    expect(new Set(games.flat().map((f) => f.home + '-' + f.away)).size).toBe(56)
+  it('双循环、每轮赛程与结算幂等', () => {
+    const games8 = Array.from({ length: 14 }, (_, i) => fixtures(g.divisions[1]!, i + 1))
+    games8.forEach((round) => expect(new Set(round.flatMap((f) => [f.home, f.away])).size).toBe(8))
+    expect(new Set(games8.flat().map((f) => f.home + '-' + f.away)).size).toBe(56)
+    const games9 = Array.from({ length: 18 }, (_, i) => fixtures(g.divisions[0]!, i + 1))
+    games9.forEach((round, idx) => {
+      const bye = byeOf(g.divisions[0]!, idx + 1)!
+      expect(new Set([...round.flatMap((f) => [f.home, f.away]), bye]).size).toBe(9)
+    })
+    expect(new Set(games9.flat().map((f) => f.home + '-' + f.away)).size).toBe(72)
     const r = preview(g),
       next = settle(g, r)
     expect(next.results).toHaveLength(12)
@@ -194,8 +209,8 @@ describe('联赛与存档', () => {
   })
   it('全败保底收入与升级、降级、一次性奖金', () => {
     const lost = season(g, false)
-    expect(lost.coins - g.coins).toBe(10200)
-    expect(lost.free).toBe(14)
+    expect(lost.coins - g.coins).toBe(11400)
+    expect(lost.free).toBe(18)
     const won = season(g, true)
     expect(won.award?.milestone).toBe(6000)
     const b = advance(won)
@@ -210,29 +225,37 @@ describe('联赛与存档', () => {
   })
   it('十季循环、滚动 50 份战报、无负债或非有限值', () => {
     let s = start()
-    for (let season = 0; season < 10; season++) {
-      for (let r = 1; r <= 14; r++) {
-        s = settle(s, preview(s))
+    let totalPlayed = 0
+    for (let seasonIdx = 0; seasonIdx < 10; seasonIdx++) {
+      const rounds = maxRounds(s)
+      for (let r = 1; r <= rounds; r++) {
+        if (isPlayerBye(s)) {
+          s = settleBye(s)
+        } else {
+          s = settle(s, preview(s))
+          totalPlayed++
+        }
         s = draw(s, 'community', 1)!.game
         if (s.coins >= 2400) s = draw(s, 'elite', 1)!.game
         s = train({ ...s, roster: best(s.roster, s.formation) }, 0, 'level')
         expect(s.coins).toBeGreaterThanOrEqual(0)
-        expect(s.results).toHaveLength(12 * r)
         expect(team(s, 0).ovr).toBeGreaterThan(0)
       }
-      expect(s.reports).toHaveLength(Math.min((season + 1) * 14, 50))
+      expect(s.results).toHaveLength(184)
+      expect(s.reports).toHaveLength(Math.min(totalPlayed, 50))
       const updated = advance(migrate(JSON.parse(JSON.stringify(s))))
+      expect(updated.divisions.map((d) => d.length)).toEqual([9, 8, 8])
       for (const l of [0, 1, 2]) {
         const ids = table(s, l)
         expect(updated.divisions[l]!.filter((id) => s.divisions[l]!.includes(id))).toHaveLength(
-          l === 1 ? 4 : 6,
+          l === 0 ? 7 : l === 1 ? 4 : 6,
         )
         if (l < 2)
           expect(updated.divisions[l + 1]).toEqual(
             expect.arrayContaining(ids.slice(0, 2).map((t) => t.id)),
           )
       }
-      expect(updated.season).toBe(season + 2)
+      expect(updated.season).toBe(seasonIdx + 2)
       s = updated
     }
   })
@@ -240,7 +263,7 @@ describe('联赛与存档', () => {
     const s = settle(g, preview(g))
     expect(migrate(JSON.parse(JSON.stringify(s)))).toEqual(s)
     for (const patch of [
-      { version: 2 },
+      { version: 3 },
       { version: 0 },
       { coins: -5 },
       { roster: [prospect(0, 0, 'ATK')] },

@@ -1,5 +1,5 @@
 import { badges, captains, districts, given, grades, pools, roles, skills, surnames } from '../data'
-import type { Player, Pool, Role, SaveGameV1 } from '../types'
+import type { Player, Pool, Role, SaveGame } from '../types'
 import { mulberry32, nextSeed, pick } from './rng'
 import { value } from './progression'
 export function prospect(index: number, rarity: number, role: Role): Player {
@@ -18,10 +18,10 @@ export function prospect(index: number, rarity: number, role: Role): Player {
   }
 }
 export const softChance = (count: number) => Math.min(100, 3 + Math.max(0, count - 18) * 4)
-export function drawCost(g: SaveGameV1, pool: Pool, n: 1 | 5) {
+export function drawCost(g: SaveGame, pool: Pool, n: 1 | 5) {
   return pool === 'community' ? (g.free > 0 ? 0 : 600) : pools[pool].cost * (n === 5 ? 4.5 : 1)
 }
-export function draw(g: SaveGameV1, pool: Pool, n: 1 | 5) {
+export function draw(g: SaveGame, pool: Pool, n: 1 | 5) {
   const cost = drawCost(g, pool, n)
   if (
     g.coins < cost ||
@@ -79,8 +79,8 @@ export function draw(g: SaveGameV1, pool: Pool, n: 1 | 5) {
   }
 }
 
-export const refreshCost = (g: SaveGameV1) => Math.min(1500, 300 * (1 + g.refreshes))
-export function refresh(g: SaveGameV1, free = false) {
+export const refreshCost = (g: SaveGame) => Math.min(1500, 300 * (1 + g.refreshes))
+export function refresh(g: SaveGame, free = false) {
   const fee = free ? 0 : refreshCost(g)
   if (g.coins < fee) return g
   const seed = nextSeed(g.seed),
@@ -104,7 +104,7 @@ export function refresh(g: SaveGameV1, free = false) {
   return { ...g, seed, market, coins: g.coins - fee, refreshes: free ? 0 : g.refreshes + 1 }
 }
 export const asking = (p: Player) => value(p) * 3
-export function sign(g: SaveGameV1, p: Player) {
+export function sign(g: SaveGame, p: Player) {
   if (!g.market.includes(p) || g.roster.some((x) => x.name === p.name) || g.coins < asking(p))
     return g
   return {

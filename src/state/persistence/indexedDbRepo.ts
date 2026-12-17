@@ -1,9 +1,9 @@
 import { createStore, get } from 'idb-keyval'
 import type { GameSaveRepository } from './repository'
-import type { SaveGameV1 } from '../../types'
+import type { SaveGame } from '../../types'
 import { migrate } from './migrations'
 
-type Slot = { revision: string; value: SaveGameV1 | null }
+type Slot = { revision: string; value: SaveGame | null }
 const key = 'qdfm.v1'
 const store = createStore('keyval-store', 'keyval')
 
@@ -77,7 +77,7 @@ export function repository(): GameSaveRepository {
   let tail: Promise<unknown> = Promise.resolve()
 
   const read = () => get<Slot>(key, store)
-  async function write(value: SaveGameV1 | null) {
+  async function write(value: SaveGame | null) {
     if (!ready) throw Error('尚未读取本地存档')
     const next = { revision: newRevision(), value: value ? migrate(value) : null }
     await replace(revision, next)

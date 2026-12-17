@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Report, SaveGameV1, Player } from '../types'
+import type { Report, SaveGame, Player } from '../types'
 import {
   attributes,
   captains,
@@ -24,7 +24,7 @@ import {
   positions,
   roles,
 } from '../data'
-import { leagueOf, fixtures, table } from '../engine/leagueScheduler'
+import { byeOf, fixtures, leagueOf, roundsOf, table } from '../engine/leagueScheduler'
 import { attributesOf, ovr, team } from '../engine/rating'
 import { cost, starCost, refund, train } from '../engine/progression'
 import {
@@ -53,9 +53,13 @@ export function Modal({ children, close }: { children: ReactNode; close?: () => 
     </div>
   )
 }
-export function League({ g, replay }: { g: SaveGameV1; replay: (r: Report) => void }) {
+export function League({ g, replay }: { g: SaveGame; replay: (r: Report) => void }) {
   const [l, set] = useState(leagueOf(g)),
-    [round, choose] = useState(Math.min(g.round, 14))
+    [round, choose] = useState(Math.min(g.round, roundsOf(g.divisions[leagueOf(g)]!)))
+  const tabMax = roundsOf(g.divisions[l]!),
+    shownRound = Math.min(round, tabMax),
+    standings = table(g, l),
+    byeId = byeOf(g.divisions[l]!, shownRound)
   const logo = (id: number) => {
     const t = team(g, id)
     return (
@@ -71,7 +75,14 @@ export function League({ g, replay }: { g: SaveGameV1; replay: (r: Report) => vo
         <h1>联赛榜单</h1>
         <div className="tabs">
           {leagues.map((s, i) => (
-            <button className={i === l ? 'active' : ''} onClick={() => set(i)} key={s}>
+            <button
+              className={i === l ? 'active' : ''}
+              onClick={() => {
+                set(i)
+                choose((cur) => Math.min(cur, roundsOf(g.divisions[i]!)))
+              }}
+              key={s}
+            >
               青岛{s}级
             </button>
           ))}
@@ -93,13 +104,17 @@ export function League({ g, replay }: { g: SaveGameV1; replay: (r: Report) => vo
               </tr>
             </thead>
             <tbody>
-              {table(g, l).map((t, i) => (
+              {standings.map((t, i) => (
                 <tr key={t.id} className={t.id === 0 ? 'mine' : ''}>
-                  <td className={i < 2 && l < 2 ? 'green' : i >= 6 && l > 0 ? 'red' : ''}>
+                  <td
+                    className={
+                      i < 2 && l < 2 ? 'green' : i >= standings.length - 2 && l > 0 ? 'red' : ''
+                    }
+                  >
                     {i + 1}
                   </td>
                   <td>{logo(t.id)}</td>
-                  <td>{g.round - 1}</td>
+                  <td>{t.wins + t.draws + t.losses}</td>
                   <td>{t.wins}</td>
                   <td>{t.draws}</td>
                   <td>{t.losses}</td>
@@ -124,24 +139,27 @@ export function League({ g, replay }: { g: SaveGameV1; replay: (r: Report) => vo
                 <button
                   className="icon"
                   aria-label="上轮"
-                  disabled={round === 1}
-                  onClick={() => choose(round - 1)}
+                  disabled={shownRound <= 1}
+                  onClick={() => choose(shownRound - 1)}
                 >
                   <ChevronLeft />
                 </button>
-                第 {round} 轮
+                第 {shownRound} 轮
                 <button
                   className="icon"
                   aria-label="下轮"
-                  disabled={round === 14}
-                  onClick={() => choose(round + 1)}
+                  disabled={shownRound >= tabMax}
+                  onClick={() => choose(shownRound + 1)}
                 >
                   <ChevronRight />
                 </button>
               </div>
             </div>
-            {fixtures(g.divisions[l]!, round).map((f) => {
-              const r = g.results.find((r) => r.round === round && r.home === f.home)
+            {g.round > tabMax && <p className="byeNotice">本组 {tabMax} 轮已完赛</p>}
+            {fixtures(g.divisions[l]!, shownRound).map((f) => {
+              const r = g.results.find(
+                (r) => r.round === shownRound && r.league === l && r.home === f.home,
+              )
               return (
                 <div className="fixture" key={f.home}>
                   {logo(f.home)}
@@ -150,6 +168,12 @@ export function League({ g, replay }: { g: SaveGameV1; replay: (r: Report) => vo
                 </div>
               )
             })}
+            {byeId !== null && (
+              <div className="byeRow">
+                <span>本轮轮空：</span>
+                {logo(byeId)}
+              </div>
+            )}
           </div>
           <div className="panel pad">
             <h2 className="headed">

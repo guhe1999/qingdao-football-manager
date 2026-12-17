@@ -7,12 +7,13 @@ import {
   topBonuses,
   milestonePrizes,
 } from '../data'
-import type { Club, Fixture, Report, Result, SaveGameV1, Player } from '../types'
+import type { Club, Fixture, Report, Result, SaveGame, Player } from '../types'
 import { refresh } from './scoutEngine'
 import { rows, team } from './rating'
 import { simulate } from './matchSimulator'
 import { nextSeed } from './rng'
-export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGameV1 {
+
+export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGame {
   const slots = [...rows('4-3-3').flat(), ...roles, 'MID' as const]
   const roster = starters.map((name, i): Player => ({
     name,
@@ -26,12 +27,16 @@ export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGameV1 {
   }))
   return refresh(
     {
-      version: 1,
+      version: 2,
       seed,
       club: { ...club, stadium: venues[districts.indexOf(club.district)]! },
       season: 1,
       round: 1,
-      divisions: [0, 1, 2].map((l) => Array.from({ length: 8 }, (_, i) => l * 8 + i)),
+      divisions: [
+        [0, 1, 2, 3, 4, 5, 6, 7, 24],
+        [8, 9, 10, 11, 12, 13, 14, 15],
+        [16, 17, 18, 19, 20, 21, 22, 23],
+      ],
       results: [],
       reports: [],
       roster,
@@ -50,17 +55,50 @@ export function newGame(club: Omit<Club, 'stadium'>, seed: number): SaveGameV1 {
     true,
   )
 }
+
+export function roundsOf(ids: number[]): number {
+  const n = ids.length
+  return n % 2 === 0 ? (n - 1) * 2 : n * 2
+}
+
+export function byeOf(ids: number[], round: number): number | null {
+  const n = ids.length
+  if (n % 2 === 0 || round < 1 || round > roundsOf(ids)) return null
+  const offset = (round - 1) % n
+  return ids[(offset + Math.floor(n / 2)) % n]!
+}
+
 export function fixtures(ids: number[], round: number): Fixture[] {
-  const offset = (round - 1) % 7
-  const ring = [ids[0]!, ...ids.slice(1 + offset), ...ids.slice(1, 1 + offset)]
-  return [0, 1, 2, 3].map((i) => {
-    const a = ring[i]!,
-      b = ring[7 - i]!
-    return ((offset + i) % 2 === 0) !== round > 7 ? { home: a, away: b } : { home: b, away: a }
+  const n = ids.length
+  if (round < 1 || round > roundsOf(ids)) return []
+  if (n % 2 === 0) {
+    const half = n - 1
+    const offset = (round - 1) % half
+    const ring = [ids[0]!, ...ids.slice(1 + offset), ...ids.slice(1, 1 + offset)]
+    return Array.from({ length: n / 2 }, (_, i) => {
+      const a = ring[i]!,
+        b = ring[n - 1 - i]!
+      return ((offset + i) % 2 === 0) !== round > half ? { home: a, away: b } : { home: b, away: a }
+    })
+  }
+  const offset = (round - 1) % n
+  return Array.from({ length: (n - 1) / 2 }, (_, k) => {
+    const a = ids[(offset + k) % n]!,
+      b = ids[(offset + n - 1 - k) % n]!
+    return (k % 2 === 0) !== round > n ? { home: a, away: b } : { home: b, away: a }
   })
 }
-export const leagueOf = (g: SaveGameV1) => g.divisions.findIndex((ids) => ids.includes(0))
-export function preview(g: SaveGameV1): Report {
+
+export const leagueOf = (g: SaveGame) => g.divisions.findIndex((ids) => ids.includes(0))
+
+export const maxRounds = (g: SaveGame) => roundsOf(g.divisions[leagueOf(g)]!)
+
+export function isPlayerBye(g: SaveGame): boolean {
+  const l = leagueOf(g)
+  return g.round <= maxRounds(g) && byeOf(g.divisions[l]!, g.round) === 0
+}
+
+export function preview(g: SaveGame): Report {
   const { season, round, seed } = g,
     league = leagueOf(g)
   const f = fixtures(g.divisions[league]!, round).find((x) => !x.home || !x.away)!
@@ -68,7 +106,8 @@ export function preview(g: SaveGameV1): Report {
     a = team(g, f.away)
   return { ...f, season, round, league, events: simulate(h, a, seed), styles: [h.style, a.style] }
 }
-export function table(g: SaveGameV1, league: number) {
+
+export function table(g: SaveGame, league: number) {
   return g.divisions[league]!.map((id) => {
     let wins = 0,
       draws = 0,
@@ -96,12 +135,56 @@ export function table(g: SaveGameV1, league: number) {
     }
   }).sort((a, b) => b.pts - a.pts || b.diff - a.diff || b.scored - a.scored || a.id - b.id)
 }
-export function settle(g: SaveGameV1, report: Report) {
-  if (g.round > 14 || report.round !== g.round || report.season !== g.season) return g
+
+function simulateExtraRounds(g: SaveGame, results: Result[], startSeed: number, afterRound: number) {
+  let seed = startSeed
+  const maxAll = Math.max(...g.divisions.map(roundsOf))
+  for (let extra = afterRound + 1; extra <= maxAll; extra++) {
+    g.divisions.forEach((ids, league) => {
+      if (extra > roundsOf(ids)) return
+      for (const f of fixtures(ids, extra)) {
+        seed = nextSeed(seed)
+        const events = simulate(team(g, f.home), team(g, f.away), seed)
+        results.push({ ...f, league, round: extra, goals: events.at(-1)!.stats.goals })
+      }
+    })
+  }
+  return seed
+}
+
+function seasonEndRewards(g: SaveGame, results: Result[], level: number, isLast: boolean) {
+  const teamCount = g.divisions[level]!.length
+  const rank = table({ ...g, results }, level).findIndex((t) => t.id === 0) + 1
+  const milestones = [...g.milestones]
+  const bonus = isLast
+    ? (1800 + (teamCount - rank) * 600) * (level + 1) +
+      (level === 2 ? (topBonuses[rank - 1] ?? 0) : 0)
+    : 0
+  const change = !isLast
+    ? 0
+    : rank <= 2 && level < 2
+      ? 1
+      : rank > teamCount - 2 && level > 0
+        ? -1
+        : 0
+  let milestone = 0
+  if (isLast && (change === 1 || (level === 2 && rank === 1)) && !milestones[level]) {
+    milestone = milestonePrizes[level]!
+    milestones[level] = true
+  }
+  return { rank, bonus, change, milestone, milestones }
+}
+
+export function settle(g: SaveGame, report: Report): SaveGame {
+  const total = maxRounds(g)
+  if (g.round > total || isPlayerBye(g) || report.round !== g.round || report.season !== g.season)
+    return g
   const { round, divisions } = g,
     results: Result[] = [...g.results]
+  const playedBefore = g.results.filter((r) => r.home === 0 || r.away === 0).length
   let seed = g.seed
   divisions.forEach((ids, league) => {
+    if (round > roundsOf(ids)) return
     for (const f of fixtures(ids, round)) {
       seed = nextSeed(seed)
       const events =
@@ -109,27 +192,18 @@ export function settle(g: SaveGameV1, report: Report) {
       results.push({ ...f, league, round, goals: events.at(-1)!.stats.goals })
     }
   })
+  const isLast = round === total
+  if (isLast) seed = simulateExtraRounds(g, results, seed, round)
   const home = report.home === 0,
     level = report.league
   const [a, b] = report.events.at(-1)!.stats.goals
   const result = home ? a - b : b - a
   const match = matchPrizes[Math.sign(result) + 1]! * (level + 1)
   const ticket = home ? 400 * (level + 1) : 0
-  const rank = table({ ...g, results }, level).findIndex((t) => t.id === 0) + 1
-  const milestones = [...g.milestones]
-  const bonus =
-    round === 14
-      ? (1800 + (8 - rank) * 600) * (level + 1) + (level === 2 ? topBonuses[rank - 1]! : 0)
-      : 0
-  const change = round !== 14 ? 0 : rank <= 2 && level < 2 ? 1 : rank >= 7 && level > 0 ? -1 : 0
-  let milestone = 0
-  if (round === 14 && (change === 1 || (level === 2 && rank === 1)) && !milestones[level]) {
-    milestone = milestonePrizes[level]!
-    milestones[level] = true
-  }
+  const { rank, bonus, change, milestone, milestones } = seasonEndRewards(g, results, level, isLast)
   const growth: string[] = []
   const roster = g.roster.map((p, i) => {
-    if (i >= 11 || p.level === 30 || i !== (round - 1) % 11) return p
+    if (i >= 11 || p.level === 30 || i !== playedBefore % 11) return p
     growth.push(p.name + ' Lv.' + (p.level + 1))
     return { ...p, level: p.level + 1 }
   })
@@ -149,13 +223,56 @@ export function settle(g: SaveGameV1, report: Report) {
     true,
   )
 }
-export function advance(g: SaveGameV1) {
-  if (g.round !== 15) return g
+
+export function settleBye(g: SaveGame): SaveGame {
+  if (!isPlayerBye(g)) return g
+  const total = maxRounds(g),
+    { round, divisions } = g,
+    results: Result[] = [...g.results]
+  let seed = g.seed
+  divisions.forEach((ids, league) => {
+    if (round > roundsOf(ids)) return
+    for (const f of fixtures(ids, round)) {
+      seed = nextSeed(seed)
+      const events = simulate(team(g, f.home), team(g, f.away), seed)
+      results.push({ ...f, league, round, goals: events.at(-1)!.stats.goals })
+    }
+  })
+  const isLast = round === total
+  if (isLast) seed = simulateExtraRounds(g, results, seed, round)
+  const level = leagueOf(g)
+  const { rank, bonus, change, milestone, milestones } = seasonEndRewards(g, results, level, isLast)
+  return refresh(
+    {
+      ...g,
+      results,
+      seed,
+      round: round + 1,
+      milestones,
+      coins: g.coins + bonus + milestone,
+      free: g.free + 1,
+      award: { match: 0, ticket: 0, bonus, milestone, rank, change, growth: [] },
+    },
+    true,
+  )
+}
+
+export function advance(g: SaveGame): SaveGame {
+  if (g.round !== maxRounds(g) + 1) return g
   const divisions: number[][] = [[], [], []]
-  for (const l of [0, 1, 2])
-    table(g, l).forEach(({ id }, i) => {
-      const dest = i < 2 && l < 2 ? l + 1 : i >= 6 && l > 0 ? l - 1 : l
+  for (const l of [0, 1, 2]) {
+    const standings = table(g, l)
+    const n = standings.length
+    standings.forEach(({ id }, i) => {
+      const dest = i < 2 && l < 2 ? l + 1 : i >= n - 2 && l > 0 ? l - 1 : l
       divisions[dest]!.push(id)
     })
+  }
+  if (!divisions.flat().includes(24)) divisions[0]!.push(24)
+  const playerIdx = divisions[0]!.indexOf(0)
+  if (playerIdx > 0) {
+    divisions[0]!.splice(playerIdx, 1)
+    divisions[0]!.unshift(0)
+  }
   return { ...g, divisions, season: g.season + 1, round: 1, results: [], award: null }
 }

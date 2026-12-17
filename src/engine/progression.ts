@@ -1,10 +1,10 @@
 import { grades, prices } from '../data'
-import type { Player, SaveGameV1 } from '../types'
+import type { Player, SaveGame } from '../types'
 export const value = (p: Player) => prices[grades.indexOf(p.grade)]!
 export const refund = (p: Player) => value(p) + Math.floor(p.spent * 0.8)
 export const cost = (p: Player) => 50 + p.level * 10 + grades.indexOf(p.grade) * 20
 export const starCost = (p: Player) => ({ badges: 4 * p.stars, coins: 700 * p.stars })
-export function train(g: SaveGameV1, index: number, action: 'level' | 'star' | 'release') {
+export function train(g: SaveGame, index: number, action: 'level' | 'star' | 'release') {
   const p = g.roster[index]
   if (!p) return g
   const roster = [...g.roster]

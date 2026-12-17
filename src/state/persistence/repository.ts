@@ -1,7 +1,7 @@
-import type { SaveGameV1 } from '../../types'
+import type { SaveGame } from '../../types'
 export interface GameSaveRepository {
-  load(): Promise<SaveGameV1 | null>
-  save(value: SaveGameV1 | null): Promise<void>
+  load(): Promise<SaveGame | null>
+  save(value: SaveGame | null): Promise<void>
 }
 export interface LeaderboardGateway {
   fetch(season: number): Promise<{ club: string; points: number }[]>

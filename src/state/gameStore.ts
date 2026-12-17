@@ -1,10 +1,10 @@
 import { create } from 'zustand'
-import type { SaveGameV1 } from '../types'
+import type { SaveGame } from '../types'
 import { DamagedSave, repository, SaveConflict } from './persistence/indexedDbRepo'
 
 const repo = repository()
 interface State {
-  game: SaveGameV1 | null
+  game: SaveGame | null
   status: 'loading' | 'ready' | 'damaged' | 'conflict' | 'storage'
   pending: number
   message: string
@@ -37,7 +37,7 @@ export async function boot() {
   }
 }
 
-export async function commit(change: SaveGameV1 | null | ((current: SaveGameV1) => SaveGameV1)) {
+export async function commit(change: SaveGame | null | ((current: SaveGame) => SaveGame)) {
   const { status, pending, game: current } = useGame.getState()
   if (status !== 'ready' && status !== 'damaged') return
   if (typeof change === 'function' && !current) return

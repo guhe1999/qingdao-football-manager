@@ -11,9 +11,17 @@ import {
   Upload,
   Shield,
 } from 'lucide-react'
-import type { Report, SaveGameV1 } from '../types'
+import type { Report, SaveGame } from '../types'
 import { districts, leagues, palette, clubs } from '../data'
-import { leagueOf, newGame, preview, settle } from '../engine/leagueScheduler'
+import {
+  isPlayerBye,
+  leagueOf,
+  maxRounds,
+  newGame,
+  preview,
+  settle,
+  settleBye,
+} from '../engine/leagueScheduler'
 import { team } from '../engine/rating'
 import { useGame, commit } from '../state/gameStore'
 import { migrate } from '../state/persistence/migrations'
@@ -25,7 +33,7 @@ import { Live, Summary } from './Live'
 const pages = ['备战大厅', '阵容战术', '联赛榜单', '球探招募', '转会市场', '球员养成']
 const icons = [Home, Network, Trophy, Search, ArrowRightLeft, Medal]
 function Setup({ restore }: { restore: () => void }) {
-  const [name, setName] = useState('市南天泰FC'),
+  const [name, setName] = useState('市南新军FC'),
     [district, choose] = useState('市南')
   const [colors, setColors] = useState<[string, string]>([palette[0]!, palette[1]!])
   const duplicate = clubs.some((c) => c[1] === name.trim())
@@ -48,7 +56,8 @@ function Setup({ restore }: { restore: () => void }) {
           <Crest club={{ name, district, colors, stadium: '' }} />
           <div>
             <h1>青岛足球经理</h1>
-            <p>从青岛丙级联赛出发</p>
+            <p className="subtitle">岛城绿茵传奇</p>
+            <p className="tagline">从青岛丙级联赛出发</p>
           </div>
         </div>
         <label>
@@ -64,7 +73,10 @@ function Setup({ restore }: { restore: () => void }) {
                 className={district === d ? 'active' : ''}
                 type="button"
                 key={d}
-                onClick={() => choose(d)}
+                onClick={() => {
+                  if (!name.trim() || name === district + '新军FC') setName(d + '新军FC')
+                  choose(d)
+                }}
               >
                 {d}
               </button>
@@ -112,7 +124,7 @@ function Setup({ restore }: { restore: () => void }) {
     </div>
   )
 }
-function Export({ g }: { g: SaveGameV1 }) {
+function Export({ g }: { g: SaveGame }) {
   return (
     <button
       className="secondary"
@@ -129,8 +141,8 @@ function Export({ g }: { g: SaveGameV1 }) {
     </button>
   )
 }
-function SettingsPanel({ g, close }: { g: SaveGameV1 | null; close: () => void }) {
-  const [next, set] = useState<SaveGameV1 | null | undefined>(),
+function SettingsPanel({ g, close }: { g: SaveGame | null; close: () => void }) {
+  const [next, set] = useState<SaveGame | null | undefined>(),
     [error, fail] = useState('')
   return (
     <Modal close={close}>
@@ -198,6 +210,7 @@ export function App() {
     [settings, open] = useState(false),
     [guide, guideOpen] = useState(true)
   const [live, play] = useState<{ r: Report; history: boolean; done: boolean } | null>(null)
+  const [byeSummary, setByeSummary] = useState<{ round: number; league: number } | null>(null)
   const go = (n: number) => {
     show(n)
     window.scrollTo(0, 0)
@@ -242,8 +255,27 @@ export function App() {
     g,
     go,
     start: () => {
+      const total = maxRounds(g)
+      if (g.round === total + 1) {
+        window.scrollTo(0, 0)
+        play({ r: g.reports[0]!, history: false, done: true })
+        return
+      }
+      if (isPlayerBye(g)) {
+        const byeRound = g.round
+        const byeLeague = leagueOf(g)
+        const wasLast = byeRound === total
+        commit(settleBye(g))
+        if (wasLast) {
+          window.scrollTo(0, 0)
+          play({ r: g.reports[0]!, history: false, done: true })
+        } else {
+          setByeSummary({ round: byeRound, league: byeLeague })
+        }
+        return
+      }
       window.scrollTo(0, 0)
-      play({ r: g.round === 15 ? g.reports[0]! : preview(g), history: false, done: g.round === 15 })
+      play({ r: preview(g), history: false, done: false })
     },
   }
   if (live)
@@ -278,12 +310,20 @@ export function App() {
       <header className="topbar">
         <div className="brand">
           <Crest brand />
-          <h1>青岛足球经理</h1>
+          <div className="brandText">
+            <h1>青岛足球经理</h1>
+            <span className="brandSub">岛城绿茵传奇</span>
+          </div>
         </div>
         <div className="clubInfo">
           <b>{g.club.name}</b>
           <span>
-            青岛{leagues[leagueOf(g)]}级 {g.round > 14 ? '赛季结束' : '第' + g.round + '轮'}
+            青岛{leagues[leagueOf(g)]}级{' '}
+            {g.round > maxRounds(g)
+              ? '赛季结束'
+              : isPlayerBye(g)
+                ? `第${g.round}轮（轮空）`
+                : `第${g.round}轮`}
           </span>
         </div>
         <div className="resources">
@@ -347,6 +387,58 @@ export function App() {
             open(false)
           }}
         />
+      )}
+      {byeSummary && (
+        <Modal close={() => setByeSummary(null)}>
+          <h2>本轮轮空小结</h2>
+          <p>
+            青岛{leagues[byeSummary.league]}级 · 第 {byeSummary.round} 轮同组赛果
+          </p>
+          <div className="byeModalFixtures">
+            {g.results
+              .filter((r) => r.round === byeSummary.round && r.league === byeSummary.league)
+              .map((r) => {
+                const h = team(g, r.home),
+                  a = team(g, r.away)
+                return (
+                  <div className="fixture" key={r.home}>
+                    <span className="team">
+                      <Crest club={h} />
+                      {h.name}
+                    </span>
+                    <b>{r.goals.join(' : ')}</b>
+                    <span className="team">
+                      <Crest club={a} />
+                      {a.name}
+                    </span>
+                  </div>
+                )
+              })}
+          </div>
+          <div className="rewards">
+            <span>
+              本轮状态 <b>轮空休整（+0 币）</b>
+            </span>
+            <span>
+              社区球探 <b>免费 +1</b>
+            </span>
+            <span>
+              转会市场 <b>已免费刷新</b>
+            </span>
+          </div>
+          <button className="primary" onClick={() => setByeSummary(null)}>
+            继续备战
+          </button>
+          <button
+            className="secondary"
+            onClick={() => {
+              setByeSummary(null)
+              go(3)
+            }}
+          >
+            前往球探招募
+          </button>
+        </Modal>
       )}
       {first && (
         <Modal close={() => guideOpen(false)}>

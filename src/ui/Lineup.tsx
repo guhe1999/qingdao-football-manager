@@ -1,28 +1,70 @@
 import { useState } from 'react'
-import { ArrowRightLeft, Target, MapPin, ChevronRight } from 'lucide-react'
-import type { SaveGameV1, Team } from '../types'
+import { ArrowRightLeft, Target, MapPin, ChevronRight, Coffee } from 'lucide-react'
+import type { SaveGame, Team } from '../types'
 import { formations, styles, roles, positions } from '../data'
-import { fixtures, leagueOf, table } from '../engine/leagueScheduler'
+import { fixtures, isPlayerBye, leagueOf, maxRounds, table } from '../engine/leagueScheduler'
 import { best, counter, fit, rows, team } from '../engine/rating'
 import { commit } from '../state/gameStore'
 import { Crest, FieldLines, PlayerCard } from './Art'
-export type PageProps = { g: SaveGameV1; go: (n: number) => void; start: () => void }
+export type PageProps = { g: SaveGame; go: (n: number) => void; start: () => void }
 export function MatchButton({ g, start }: Pick<PageProps, 'g' | 'start'>) {
+  const finished = g.round === maxRounds(g) + 1
+  const bye = isPlayerBye(g)
   return (
     <button className="primary goldEdge w-full" onClick={start}>
-      {g.round === 15 ? '赛季颁奖总结' : '开始比赛（文字直播）'}
+      {finished ? '赛季颁奖总结' : bye ? '推进本轮（轮空休整）' : '开始比赛（文字直播）'}
     </button>
   )
 }
 function Intel({ g, start }: PageProps) {
-  if (g.round === 15)
+  const total = maxRounds(g)
+  if (g.round === total + 1)
     return (
       <aside className="panel intel">
         <h2>联赛收官</h2>
-        <p>本赛季 14 轮比赛已结束</p>
+        <p>本赛季 {total} 轮比赛已结束</p>
         <MatchButton g={g} start={start} />
       </aside>
     )
+  if (isPlayerBye(g)) {
+    const roundFixtures = fixtures(g.divisions[leagueOf(g)]!, g.round)
+    return (
+      <aside className="panel intel">
+        <h2 className="headed">本轮轮空休整</h2>
+        <div className="tip neutral">
+          <Coffee size={18} />第 {g.round} 轮本队轮空休整，无需出战
+        </div>
+        <div className="inset brief">
+          <h3>同组本轮其余对阵</h3>
+          <div className="byeFixtures">
+            {roundFixtures.map((f) => {
+              const h = team(g, f.home),
+                a = team(g, f.away)
+              return (
+                <div className="fixture" key={f.home}>
+                  <span className="team">
+                    <Crest club={h} />
+                    {h.name}
+                  </span>
+                  <b>VS</b>
+                  <span className="team">
+                    <Crest club={a} />
+                    {a.name}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+        <div className="inset brief">
+          <h3>轮空休整说明</h3>
+          <div>推进后后台结算同组 4 场比赛 · 免费社区球探 +1</div>
+          <div>转会市场免费刷新 · 比赛与门票奖励 0 币</div>
+        </div>
+        <MatchButton g={g} start={start} />
+      </aside>
+    )
+  }
   const f = fixtures(g.divisions[leagueOf(g)]!, g.round).find((m) => !m.home || !m.away)!
   const opponent = team(g, f.home || f.away),
     me = team(g, 0),

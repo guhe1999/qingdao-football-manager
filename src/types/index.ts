@@ -72,8 +72,7 @@ export interface Award {
   change: number
   growth: string[]
 }
-export interface SaveGameV1 {
-  version: 1
+export interface SaveGameBase {
   seed: number
   club: Club
   season: number
@@ -94,3 +93,10 @@ export interface SaveGameV1 {
   milestones: boolean[]
   award: Award | null
 }
+export interface SaveGameV1 extends SaveGameBase {
+  version: 1
+}
+export interface SaveGameV2 extends SaveGameBase {
+  version: 2
+}
+export type SaveGame = SaveGameV2

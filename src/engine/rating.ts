@@ -1,4 +1,4 @@
-import type { Formation, Lines, Player, Role, SaveGameV1, Style, Team } from '../types'
+import type { Formation, Lines, Player, Role, SaveGame, Style, Team } from '../types'
 import { clubs, districts, given, palette, roles, styles, surnames, venues } from '../data'
 
 export function rows(formation: Formation): Role[][] {
@@ -89,7 +89,7 @@ export function best(roster: Player[], formation: Formation) {
   const sorted = slots.map((_, i) => roster[assigned.indexOf(i + 1, 1) - 1]!)
   return sorted.concat(roster.filter((p) => !sorted.includes(p)))
 }
-export function team(g: SaveGameV1, id: number): Team {
+export function team(g: SaveGame, id: number): Team {
   if (id === 0) {
     const slots = rows(g.formation).flat(),
       lineup = g.roster.slice(0, 11)

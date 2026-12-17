@@ -48,6 +48,7 @@ export const clubs: [number, string, number][] = [
   [0, '市南天泰海湾', 1020],
   [3, '崂山国信海天', 1080],
   [5, '城阳青春飓风', 1150],
+  [0, '市南栈桥', 488],
 ]
 export const roles: Role[] = ['ATK', 'MID', 'DEF', 'GK']
 export const positions: Record<Role, string> = { ATK: '前锋', MID: '中场', DEF: '后卫', GK: '门将' }

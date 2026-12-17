@@ -9,11 +9,11 @@ import {
   Minimize,
   Trophy,
 } from 'lucide-react'
-import type { Report, SaveGameV1 } from '../types'
+import type { Report, SaveGame } from '../types'
 import { leagues } from '../data'
 import { counter, team } from '../engine/rating'
 import { duration } from '../engine/matchSimulator'
-import { advance } from '../engine/leagueScheduler'
+import { advance, leagueOf, maxRounds } from '../engine/leagueScheduler'
 import { commit } from '../state/gameStore'
 import { ReplayController, visible } from '../state/replayController'
 import { Crest } from './Art'
@@ -24,7 +24,7 @@ export function Live({
   history,
   finish,
 }: {
-  g: SaveGameV1
+  g: SaveGame
   r: Report
   history: boolean
   finish: () => void
@@ -201,13 +201,14 @@ export function Summary({
   history,
   exit,
 }: {
-  g: SaveGameV1
+  g: SaveGame
   r: Report
   history: boolean
   exit: (n: number) => void
 }) {
   const award = g.award,
-    season = g.round === 15 && !history
+    season = g.round === maxRounds(g) + 1 && !history,
+    byeEnd = season && award?.match === 0 && award?.ticket === 0
   const [a, b] = r.events.at(-1)!.stats.goals,
     result = r.home ? b - a : a - b
   return (
@@ -224,33 +225,52 @@ export function Summary({
                 ? '握手言和'
                 : '惜败对手'}
       </h2>
-      <div className="finalScore">
-        {team(g, r.home).name}{' '}
-        <b>
-          {a} : {b}
-        </b>{' '}
-        {team(g, r.away).name}
-      </div>
+      {byeEnd ? (
+        <p>末轮轮空休整 · 赛季正式收官</p>
+      ) : (
+        <div className="finalScore">
+          {team(g, r.home).name}{' '}
+          <b>
+            {a} : {b}
+          </b>{' '}
+          {team(g, r.away).name}
+        </div>
+      )}
       {!history && award && (
         <>
           <div className="rewards">
-            <span>
-              {result > 0 ? '胜利' : result === 0 ? '平局' : '参赛'}奖励 <b>+{award.match} 币</b>
-            </span>
-            <span>
-              主场门票 <b>+{award.ticket} 币</b>
-            </span>
+            {byeEnd ? (
+              <span>
+                本轮状态 <b>轮空休整（+0 币）</b>
+              </span>
+            ) : (
+              <>
+                <span>
+                  {result > 0 ? '胜利' : result === 0 ? '平局' : '参赛'}奖励{' '}
+                  <b>+{award.match} 币</b>
+                </span>
+                <span>
+                  主场门票 <b>+{award.ticket} 币</b>
+                </span>
+              </>
+            )}
             <span>
               社区球探 <b>免费 +1</b>
             </span>
-            <span>
-              球员成长 <b>{award.growth.join('、') || '本轮已满级'}</b>
-            </span>
+            {byeEnd ? (
+              <span>
+                转会市场 <b>已免费刷新</b>
+              </span>
+            ) : (
+              <span>
+                球员成长 <b>{award.growth.join('、') || '本轮已满级'}</b>
+              </span>
+            )}
           </div>
           {season && (
             <>
               <h3>
-                青岛{leagues[r.league]}级 · 第 {award.rank} 名 ·{' '}
+                青岛{leagues[leagueOf(g)]}级 · 第 {award.rank} 名 ·{' '}
                 {award.change > 0
                   ? '成功升级'
                   : award.change < 0
@@ -276,14 +296,16 @@ export function Summary({
           )}
         </>
       )}
-      <details className="finalEvents">
-        <summary>全场解说 · {r.events.length} 条</summary>
-        {r.events.map((e) => (
-          <p key={e.virtualTimeMs}>
-            {e.minute}′ {e.text}
-          </p>
-        ))}
-      </details>
+      {!byeEnd && (
+        <details className="finalEvents">
+          <summary>全场解说 · {r.events.length} 条</summary>
+          {r.events.map((e) => (
+            <p key={e.virtualTimeMs}>
+              {e.minute}′ {e.text}
+            </p>
+          ))}
+        </details>
+      )}
       <button
         className={season ? 'secondary' : 'primary'}
         onClick={() => exit(history || season ? 2 : 1)}

@@ -232,9 +232,24 @@ nav,
 .brand .crest {
   width: 45px;
 }
+.brandText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
 .brand h1 {
   letter-spacing: 1px;
   white-space: nowrap;
+  line-height: 1.2;
+}
+.brandSub {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f7bb50;
+  letter-spacing: 2px;
+  white-space: nowrap;
+  margin-top: 2px;
 }
 .clubInfo {
   padding: 8px 14px;
@@ -763,6 +778,53 @@ td:last-child {
 .fixture .crest {
   width: 23px;
 }
+.byeRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #132234;
+  border: 1px dashed #3a5167;
+  color: var(--muted);
+  font-size: 13px;
+}
+.byeRow .team {
+  color: #f1f6fc;
+  font-weight: 600;
+}
+.byeRow .crest {
+  width: 22px;
+}
+.byeNotice {
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #22364b;
+  color: #c2defc;
+  font-size: 13px;
+  text-align: center;
+}
+.byeFixtures {
+  background: none !important;
+  padding: 0 !important;
+  margin-top: 4px !important;
+}
+.byeFixtures .fixture,
+.byeModalFixtures .fixture {
+  padding: 8px 0;
+}
+.byeFixtures .fixture:last-child,
+.byeModalFixtures .fixture:last-child {
+  border-bottom: 0;
+}
+.byeModalFixtures {
+  border-radius: 9px;
+  background: #102032;
+  padding: 4px 12px;
+}
 .reports {
   max-height: 225px;
   overflow: auto;
@@ -975,8 +1037,16 @@ td:last-child {
 .setupTitle h1 {
   font-size: 26px;
 }
-.setupTitle p {
+.setupTitle .subtitle {
   margin-top: 3px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: #f7bb50;
+}
+.setupTitle .tagline {
+  margin-top: 2px;
+  font-size: 13px;
 }
 .setup input:not([type='color']) {
   width: 100%;
@@ -1076,6 +1146,10 @@ td:last-child {
   .brand h1 {
     font-size: 19px;
   }
+  .brandSub {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+  }
   .topbar {
     padding: 10px 14px;
     gap: 10px;
@@ -1149,6 +1223,10 @@ td:last-child {
   .brand h1 {
     font-size: 18px;
   }
+  .brandSub {
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
   .workspace {
     padding: 12px 10px calc(84px + env(safe-area-inset-bottom));
   }
@@ -1204,8 +1282,13 @@ td:last-child {
     font-size: 17px;
   }
   .brand h1 {
-    font-size: 15px;
+    font-size: 14px;
     letter-spacing: 0;
+  }
+  .brandSub {
+    font-size: 10px;
+    letter-spacing: 0.5px;
+    margin-top: 1px;
   }
   .brand .crest {
     width: 26px;
@@ -1362,6 +1445,10 @@ td:last-child {
 @media (max-width: 375px) {
   .brand h1 {
     font-size: 13px;
+  }
+  .brandSub {
+    font-size: 9px;
+    letter-spacing: 0;
   }
   .brand .crest {
     display: none;

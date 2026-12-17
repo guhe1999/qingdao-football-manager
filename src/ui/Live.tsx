@@ -1,5 +1,5 @@
 import { audio, useAudio } from '../state/audio'
-import { Shield, Trophy, Volume2, VolumeX, Wind, Zap } from 'lucide-react'
+import { ChevronDown, Shield, Trophy, Volume2, VolumeX, Wind, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { HighlightOutcome, MatchEvent, Report, SaveGame } from '../types'
 import { leagueNames } from '../data'
@@ -42,9 +42,27 @@ export function Live({
   const [time, set] = useState(0),
     [speed, setSpeed] = useState<1 | 3 | 6>(1),
     [paused, pause] = useState(false),
+    [menuOpen, setMenuOpen] = useState(false),
     [manual, replay] = useState<{ event: MatchEvent; at: number } | null>(null)
   const finished = useRef(false)
   const lastSoundKey = useRef('')
+  const speedDockRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (!speedDockRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
 
   useEffect(() => {
     let frame = 0
@@ -78,6 +96,16 @@ export function Live({
     clock.change(performance.now(), s)
     setSpeed(s)
     pause(false)
+    setMenuOpen(false)
+  }
+  const togglePause = () => {
+    clock.change(performance.now(), paused ? speed : 0)
+    pause(!paused)
+    setMenuOpen(false)
+  }
+  const skipMatch = () => {
+    setMenuOpen(false)
+    clock.skip()
   }
 
   const hasCuratedHighlights = r.events.some((e) => Boolean(e.highlight))
@@ -147,28 +175,51 @@ export function Live({
         minute={minute}
         highlightEvent={activeHighlight}
         elapsed={elapsed}
+        overlay={
+          <div className="speedDock" ref={speedDockRef}>
+            <button
+              type="button"
+              className={
+                'speedBadge' + (paused ? ' isPaused' : '') + (menuOpen ? ' isOpen' : '')
+              }
+              aria-label={paused ? '播放控制：已暂停' : `播放控制：${speed}x`}
+              aria-haspopup="true"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              <span>{paused ? '已暂停' : `${speed}x`}</span>
+              <ChevronDown size={12} className="speedCaret" />
+            </button>
+            {menuOpen && (
+              <div className="speedMenu" role="group" aria-label="比赛播放控制">
+                {([1, 3, 6] as const).map((s) => (
+                  <button
+                    type="button"
+                    aria-pressed={speed === s && !paused}
+                    className={speed === s && !paused ? 'active' : ''}
+                    key={s}
+                    onClick={() => switchSpeed(s)}
+                  >
+                    {s}x
+                  </button>
+                ))}
+                <span className="speedSep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className={'speedPause' + (paused ? ' isResume' : '')}
+                  onClick={togglePause}
+                >
+                  {paused ? '继续' : '暂停'}
+                </button>
+                <button type="button" className="speedSkip" onClick={skipMatch}>
+                  跳过本场
+                </button>
+              </div>
+            )}
+          </div>
+        }
       />
       <div className="controls panel">
-        <div className="buttons">
-          {([1, 3, 6] as const).map((s) => (
-            <button
-              className={speed === s && !paused ? 'active' : ''}
-              key={s}
-              onClick={() => switchSpeed(s)}
-            >
-              {s}x
-            </button>
-          ))}
-          <button
-            onClick={() => {
-              clock.change(performance.now(), paused ? speed : 0)
-              pause(!paused)
-            }}
-          >
-            {paused ? '继续' : '暂停'}
-          </button>
-          <button onClick={() => clock.skip()}>跳过</button>
-        </div>
         <div className="timeline">
           <i style={{ width: (time / duration) * 100 + '%' }} />
           {highlights.map((e) => {

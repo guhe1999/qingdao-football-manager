@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Flag, Pause, Shield, Wind, Zap } from 'lucide-react'
 import type { HighlightOutcome, MatchEvent, Team } from '../types'
 import { replayFrame, resolveHighlightClip, revealAt, templates } from '../engine/goalReplay'
@@ -75,6 +76,7 @@ export function Pitch2D({
   minute,
   highlightEvent,
   elapsed,
+  overlay,
 }: {
   home: Team
   away: Team
@@ -83,6 +85,7 @@ export function Pitch2D({
   minute: number
   highlightEvent: MatchEvent | undefined
   elapsed: number
+  overlay?: ReactNode
 }) {
   const visitors: Team =
     home.colors[0] === away.colors[0]
@@ -369,6 +372,7 @@ export function Pitch2D({
             </small>
           </div>
         </div>
+        {overlay}
       </div>
     </section>
   )

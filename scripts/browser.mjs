@@ -59,6 +59,15 @@ try {
     const loc = (s, opts) => page.locator(s, opts)
     const button = (name) => page.getByRole('button', { name, exact: true })
     const click = (name) => button(name).click()
+    const speedMenuBtn = (name) => loc('.speedMenu').getByRole('button', { name, exact: true })
+    const openSpeedMenu = async () => {
+      await loc('.speedBadge').click()
+      await loc('.speedMenu').waitFor()
+    }
+    const pickSpeedAction = async (name) => {
+      await openSpeedMenu()
+      await speedMenuBtn(name).click()
+    }
 
     const shot = async (name) => {
       const metrics = await page.evaluate(() => {
@@ -66,7 +75,7 @@ try {
         const root = document.querySelector('.overlay') ?? document.body
         const issues = []
         for (const el of root.querySelectorAll(
-          'button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange,.compBar,.academyHead,.tierItem,.formCard,.styleCard',
+          'button,.panel,.workspace,.boardTools,.topbar,.pitch,.tr,.live,.card,.scout,.feed article,.roster,.market,.setup,.benchHead,.subbar,.ladderRow,.rivals article,.arenaRange,.compBar,.academyHead,.tierItem,.formCard,.styleCard,.speedMenu',
         )) {
           const r = el.getBoundingClientRect()
           if (!r.width || !r.height || el.closest('.bench,.chips,.compScroll,.codexScroll')) continue
@@ -216,16 +225,43 @@ try {
     // 3. Decluttered Lineup + Tactics Modal + Pointer Drag & Drop + Click Swap
     await click('阵容')
     await loc('.pitch').waitFor()
-    assert.equal(await loc('.boardTools button').count(), 3)
+    assert.equal(await loc('.boardTools button').count(), 1, 'boardTools must be a single merged trigger')
+    assert.equal(
+      await loc('button', { hasText: '一键最优' }).count(),
+      0,
+      '一键最优 button must be removed from UI',
+    )
+    assert.match(await loc('.tacticsTrigger').innerText(), /4-3-3/)
+    assert.match(await loc('.tacticsTrigger').innerText(), /传控渗透/)
     await shot('lineup-decluttered')
 
-    // Open Tactics Modal
-    await loc('.formChip').click()
+    // Open Tactics Modal & verify 6 horizontal mini-pitches (GK leftmost -> outfield right)
+    await loc('.tacticsTrigger').click()
     await loc('.tacticsModal').waitFor()
+    const miniCheck = await loc('.tacticsModal svg.miniPitch').evaluateAll((svgs) =>
+      svgs.map((svg) => {
+        const dots = Array.from(svg.querySelectorAll('circle.miniDot, circle.miniGk'))
+        const gk = svg.querySelector('circle.miniGk')
+        const xs = dots.map((c) => Number(c.getAttribute('cx')))
+        return {
+          count: dots.length,
+          gkX: gk ? Number(gk.getAttribute('cx')) : -1,
+          minX: Math.min(...xs),
+          maxX: Math.max(...xs),
+        }
+      }),
+    )
+    assert.equal(miniCheck.length, 6, 'all 6 formations must render SVG miniPitch')
+    for (const m of miniCheck) {
+      assert.equal(m.count, 11, 'each miniPitch must render 11 players')
+      assert.equal(m.gkX, m.minX, 'GK dot must be leftmost')
+      assert.ok(m.gkX < 15 && m.maxX > 80, 'formation must spread horizontally left-to-right')
+    }
     await shot('tactics-modal')
     await loc('.formCard', { hasText: '4-2-3-1' }).click()
     await click('完成调整')
     assert.equal(await loc('.pitchRow').count(), 5)
+    assert.match(await loc('.tacticsTrigger').innerText(), /4-2-3-1/)
     await shot('lineup')
 
     // Helper: pointer drag from selector A to selector B
@@ -305,21 +341,23 @@ try {
     await click('下一页')
     await shot('roster-2')
 
-    // Switch back to 4-3-3 & click 一键最优
+    // Switch back to 4-3-3 via merged tactics trigger
     await click('战术布阵')
-    await loc('.formChip').click()
+    await loc('.tacticsTrigger').click()
     await loc('.formCard', { hasText: '4-3-3' }).click()
     await click('完成调整')
-    await loc('.outlineGold').click()
 
     // 5. Live match: calm "比赛进行中…" state (0 player markers) vs FM 2D highlight state (8 markers)
     await click('赛事')
     await click('开始比赛 -10⚡')
     await loc('.pitch2d').waitFor()
+    assert.equal(await loc('.controls .buttons').count(), 0, 'standalone controls button bar must be removed')
+    assert.equal(await loc('.speedMenu').count(), 0, 'corner speed menu must start collapsed')
+    assert.match(await loc('.speedBadge').innerText(), /^1x$/)
     if (width < 850)
       assert.equal(
         Math.round((await loc('.pitch2d').boundingBox()).height),
-        width === 375 ? 184 : 230,
+        width === 375 ? 200 : 248,
       )
     // Wait briefly into calm phase (past 1.8s kickoff banner or wait for calm pill text)
     await page.waitForFunction(
@@ -339,8 +377,19 @@ try {
     await click('静音')
     await click('取消静音')
 
+    // Open corner frosted speed popover, screenshot, test click-outside close, then reopen & trigger 6x
+    await openSpeedMenu()
+    for (const label of ['1x', '3x', '6x', '暂停', '跳过本场']) {
+      assert.equal(await speedMenuBtn(label).count(), 1, `speed menu must contain ${label}`)
+    }
+    await shot('live-speed-menu')
+    const pitchBox = await loc('.pitch2d').boundingBox()
+    await page.mouse.click(pitchBox.x + pitchBox.width - 14, pitchBox.y + 14)
+    assert.equal(await loc('.speedMenu').count(), 0, 'clicking outside pitch must close speed menu')
+
+    await openSpeedMenu()
     // Measure from the browser click to the first rendered result, excluding driver polling.
-    await button('6x').evaluate((el) => {
+    await speedMenuBtn('6x').evaluate((el) => {
       el.addEventListener(
         'click',
         () => {
@@ -356,7 +405,9 @@ try {
         { capture: true, once: true },
       )
     })
-    await click('6x')
+    await speedMenuBtn('6x').click()
+    assert.equal(await loc('.speedMenu').count(), 0, 'selecting 6x must auto-close speed menu')
+    assert.match(await loc('.speedBadge').innerText(), /^6x$/)
     await loc('.field.replaying .shot').waitFor()
     assert.equal(await loc('.pitch2d .marker').count(), 8)
     await shot('live-highlight')
@@ -372,11 +423,11 @@ try {
     await click('恢复 50 精力 · 20 钻')
     assert.match(await button('恢复精力').innerText(), /140\/100/)
 
-    // Replay from 近期战报 & verify highlight chips (including non-goal chance chips) + pause freeze
+    // Replay from 近期战报 & verify highlight chips (including non-goal chance chips) + pause freeze + resume + skip
     await click('近期战报')
     await shot('reports')
     await loc('.reports>button').first().click()
-    await click('6x')
+    await pickSpeedAction('6x')
     await loc('.chips button').first().waitFor()
     await page.waitForFunction(() => document.querySelectorAll('.chips button').length >= 3, {
       timeout: 8000,
@@ -384,13 +435,17 @@ try {
     const chipCount = await loc('.chips button').count()
     assert.ok(chipCount >= 3, 'curated match highlights should render multiple replay chips')
     await loc('.chips button').first().click()
-    await click('暂停')
+    await pickSpeedAction('暂停')
+    assert.equal(await loc('.speedMenu').count(), 0, 'selecting pause must auto-close speed menu')
+    assert.match(await loc('.speedBadge').innerText(), /^已暂停$/)
     await page.waitForTimeout(80)
     assert.equal(await loc('.pitch2d .marker').count(), 8)
     const frozen = await loc('.pitch2d').innerHTML()
     await page.waitForTimeout(150)
     assert.equal(await loc('.pitch2d').innerHTML(), frozen)
-    await click('跳过')
+    await pickSpeedAction('继续')
+    assert.match(await loc('.speedBadge').innerText(), /^6x$/)
+    await pickSpeedAction('跳过本场')
     await click('返回联赛')
 
     // 6. Arena
@@ -448,7 +503,7 @@ try {
       triedIds.add(targetId)
       await card.locator('button').click()
       if (attempt === 0) await shot('arena-live')
-      await click('跳过')
+      await pickSpeedAction('跳过本场')
       await loc('.modal').waitFor()
       const txt = await loc('.modal').innerText()
       if (new RegExp('挑战成功 · #' + targetRank).test(txt)) {
@@ -557,7 +612,7 @@ try {
     await click('排名赛')
     const targetCard = loc('.rivals article[data-rank="2"]')
     await targetCard.locator('button').click()
-    await click('跳过')
+    await pickSpeedAction('跳过本场')
     await loc('.modal').waitFor()
     await click('返回排名赛')
     const coolBtn = loc('.rivals article[data-rank="2"] button')

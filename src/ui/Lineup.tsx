@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { ArrowRightLeft, ChevronDown, Sparkles } from 'lucide-react'
+import { ArrowRightLeft, ChevronDown } from 'lucide-react'
 import type { Formation, Role, SaveGame, Style, Team } from '../types'
 import { formations, positions, roles, styles } from '../data'
 import { fixtures, leagueOf, maxRounds } from '../engine/leagueScheduler'
-import { best, counter, fit, rows, team } from '../engine/rating'
+import { counter, fit, rows, team } from '../engine/rating'
 import { commit } from '../state/gameStore'
 import { FieldLines, PlayerCard } from './Art'
 import { Modal } from './Management'
@@ -42,6 +42,63 @@ const styleBeats: Record<Style, Style> = {
   边路快攻: '传控渗透',
 }
 
+const miniColX: Record<number, readonly number[]> = {
+  4: [11, 34, 62, 89],
+  5: [10.5, 30, 50, 71, 91],
+}
+
+const miniRowY: Record<number, readonly number[]> = {
+  1: [29],
+  2: [19, 39],
+  3: [13, 29, 45],
+  4: [11, 23, 35, 47],
+  5: [9.5, 19.25, 29, 38.75, 48.5],
+}
+
+function MiniPitch({ formation }: { formation: Formation }) {
+  const cols = [...rows(formation)].reverse()
+  const xs = miniColX[cols.length] ?? cols.map((_, i) => 11 + (i * 78) / (cols.length - 1))
+  return (
+    <svg className="miniPitch" viewBox="0 0 108 58" aria-hidden="true">
+      <rect width="108" height="58" rx="4" fill="#135238" />
+      {[12, 32, 52, 72, 92].map((x) => (
+        <rect key={x} x={x} y="0" width="10" height="58" fill="#0b3a27" opacity="0.3" />
+      ))}
+      <g stroke="#d5f9e6" strokeOpacity="0.3" strokeWidth="0.9" fill="none">
+        <rect x="3" y="3" width="102" height="52" rx="1.5" />
+        <line x1="54" y1="3" x2="54" y2="55" />
+        <circle cx="54" cy="29" r="9.5" />
+        <circle cx="54" cy="29" r="1" fill="#d5f9e6" fillOpacity="0.35" stroke="none" />
+        <rect x="3" y="13" width="16" height="32" />
+        <rect x="3" y="21" width="6.5" height="16" />
+        <path d="M19 23Q24 29 19 35" />
+        <rect x="89" y="13" width="16" height="32" />
+        <rect x="98.5" y="21" width="6.5" height="16" />
+        <path d="M89 23Q84 29 89 35" />
+      </g>
+      {cols.map((col, ci) => {
+        const x = xs[ci]!
+        const ys =
+          miniRowY[col.length] ??
+          col.map((_, i) => 10 + (i * 38) / Math.max(1, col.length - 1))
+        const isGk = ci === 0
+        return ys.map((y, ri) => (
+          <circle
+            key={`${ci}-${ri}`}
+            className={isGk ? 'miniGk' : 'miniDot'}
+            cx={x}
+            cy={y}
+            r={isGk ? 3.3 : 3.05}
+            fill={isGk ? '#ffcf6e' : '#6ff5cf'}
+            stroke="#072217"
+            strokeWidth="1"
+          />
+        ))
+      })}
+    </svg>
+  )
+}
+
 function TacticsModal({
   g,
   onSelectFormation,
@@ -77,7 +134,6 @@ function TacticsModal({
           {formations.map((f) => {
             const previewOvr = team({ ...g, formation: f }, 0).ovr
             const delta = previewOvr - curOvr
-            const shape = rows(f)
             const active = g.formation === f
             return (
               <button
@@ -86,15 +142,7 @@ function TacticsModal({
                 className={'formCard' + (active ? ' activeForm' : '')}
                 onClick={() => onSelectFormation(f)}
               >
-                <div className="miniPitch" aria-hidden="true">
-                  {shape.map((line, ri) => (
-                    <div key={ri} className="miniRow">
-                      {line.map((_, ci) => (
-                        <i key={ci} className={ri === shape.length - 1 ? 'miniGk' : 'miniDot'} />
-                      ))}
-                    </div>
-                  ))}
-                </div>
+                <MiniPitch formation={f} />
                 <strong>{f}</strong>
                 <small className="tabular">
                   OVR {previewOvr}
@@ -383,36 +431,22 @@ export function Lineup({ g, develop }: { g: SaveGame; develop: (i: number) => vo
         <div className="boardTools">
           <button
             type="button"
-            className="toolChip formChip"
-            aria-label={`阵型 ${g.formation}`}
+            className="tacticsTrigger"
+            aria-label={`阵型 ${g.formation} · ${g.style}，点击调整`}
             onClick={() => setTacticsOpen(true)}
           >
-            <span>
-              阵型 <b>{g.formation}</b>
+            <span className="tacticsSummary">
+              <span className="tacticsTag">阵型</span>
+              <b>{g.formation}</b>
+              <i className="tacticsSep" aria-hidden="true">
+                ·
+              </i>
+              <b className="tacticsStyle">{g.style}</b>
             </span>
-            <ChevronDown size={14} />
-          </button>
-          <button
-            type="button"
-            className="toolChip styleChip"
-            aria-label={`战术 ${g.style}`}
-            onClick={() => setTacticsOpen(true)}
-          >
-            <span>
-              战术 <b>{g.style}</b>
+            <span className="tacticsAction">
+              点击调整
+              <ChevronDown size={14} />
             </span>
-            <ChevronDown size={14} />
-          </button>
-          <button
-            type="button"
-            className="outlineGold"
-            onClick={() => {
-              select(null)
-              commit((current) => ({ ...current, roster: best(current.roster, current.formation) }))
-            }}
-          >
-            <Sparkles size={13} />
-            一键最优
           </button>
         </div>
 

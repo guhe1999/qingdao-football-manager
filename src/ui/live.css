@@ -12,7 +12,7 @@
 .caption .capPost{background:#b8621c36;color:#ffbc6e;border:1px solid #9c6129}
 .caption .capMiss{background:#435e7a44;color:#cde4fb;border:1px solid #597b9c}
 .pitchStage{position:relative;display:flex;flex:1;min-height:0}
-.pitch2d{display:block;width:100%;height:clamp(184px,calc(26dvh + 10.56px),230px);background:#145d3c}
+.pitch2d{display:block;width:100%;height:clamp(200px,calc(28.5dvh + 9.9px),248px);background:#145d3c}
 .pitchStatus{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;transition:opacity 220ms ease}
 .pitchStatus.isVisible{opacity:1}
 .pitchStatus.isHidden{opacity:0}
@@ -21,12 +21,23 @@
 .statusSub{display:block;margin-top:3px;font-size:11px;color:#9fc5df;white-space:nowrap}
 .statusIcon{font-size:13px;line-height:1}
 .liveDot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint);flex:none}
+.speedDock{position:absolute;left:8px;bottom:8px;z-index:6;display:flex;align-items:center}
+.speedBadge{height:28px;padding:0 9px;border-radius:999px;background:#071928cc;border:1px solid #48798aa8;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#eef7ff;font-size:12px;font-weight:700;gap:3px;box-shadow:0 4px 14px #020b1588;white-space:nowrap}
+.speedBadge.isOpen{border-color:var(--mint);color:#fff}
+.speedBadge.isPaused{border-color:#c99d4c;color:var(--gold)}
+.speedBadge .speedCaret{width:12px;height:12px;transition:transform 160ms ease}
+.speedBadge.isOpen .speedCaret{transform:rotate(-90deg)}
+.speedMenu{position:absolute;left:calc(100% + 6px);bottom:0;display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:999px;background:#071928e3;border:1px solid #48798ab8;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 22px #010913b8;white-space:nowrap}
+.speedMenu button{height:24px;padding:0 7px;border-radius:999px;font-size:11.5px;font-weight:700;color:#c7daec;white-space:nowrap}
+.speedSep{width:1px;height:14px;background:#436c8288;margin:0 2px;flex:none}
+.speedMenu .speedPause{color:#eef7ff}
+.speedMenu .speedPause.isResume{color:var(--mint)}
+.speedMenu .speedSkip{color:var(--gold)}
 .shot{filter:drop-shadow(0 0 1.2px #ffd96a)}
-.buttons,.stats{display:flex;align-items:center}
-.buttons button{flex:1;height:var(--button);border-radius:8px;color:var(--muted)}
-.controls{padding:4px}
+.stats{display:flex;align-items:center}
+.controls{padding:5px 6px 4px;display:flex;flex-direction:column;justify-content:center;gap:2px}
 .timeline,.statbar{height:4px;background:#30445c;margin:5px 4px;border-radius:4px;overflow:hidden}
-.timeline{position:relative;overflow:visible;height:6px;margin:7px 6px}
+.timeline{position:relative;overflow:visible;height:6px;margin:4px 6px 5px}
 .timeline i,.statbar i{height:100%;display:block;background:#18c59c;border-radius:4px}
 .tMark{position:absolute;top:50%;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);border:1px solid #091320;pointer-events:none}
 .tGoal{background:var(--gold);box-shadow:0 0 6px #ffcf6eaa;z-index:2}
@@ -51,6 +62,10 @@
 @media(max-height:720px){
  .caption{height:34px}.scores{padding:4px 0}.scoreboard{padding:7px 10px}
  .statusPill{padding:7px 14px}.statusMain{font-size:13px}.statusSub{font-size:10px}
+ .speedDock{left:6px;bottom:6px}
+ .speedBadge{height:26px;padding:0 8px;font-size:11.5px}
+ .speedMenu{left:calc(100% + 5px);padding:2px 3px;gap:2px}
+ .speedMenu button{height:22px;padding:0 6px;font-size:11px}
  .feed article{font-size:12px}.feed{padding:4px}.stats{padding:8px}
 }
 @media(min-width:851px){
@@ -59,7 +74,11 @@
  .scores .crest{width:42px}
  .field{align-self:stretch;display:flex;flex-direction:column}.pitch2d{flex:1;min-height:0;height:100%}
  .caption{height:54px;font-size:17px}
- .controls{grid-area:3/1}
+ .speedDock{left:12px;bottom:12px}
+ .speedBadge{height:32px;padding:0 12px;font-size:13px}
+ .speedMenu{left:calc(100% + 8px);padding:4px;gap:4px}
+ .speedMenu button{height:26px;padding:0 10px;font-size:12.5px}
+ .controls{grid-area:3/1;padding:8px 10px}
  .stats{grid-area:3/2;padding:18px;font-size:15px}
  .feed{grid-area:2/2;padding:16px}.feed article{font-size:16px;line-height:1.65;border-bottom:1px solid var(--edge)}
 }
